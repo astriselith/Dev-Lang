@@ -6,4 +6,6 @@ public interface ExprVisitor<T> {
     T visitMemberExpr(MemberExpr expr);
     T visitCallExpr(CallExpr expr);
     T visitParenthesizedExpr(ParenthesizedExpr expr);
+
+    T visitAssignExpr(AssignExpr expr);
 }

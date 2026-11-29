@@ -25,15 +25,17 @@ public enum AnalyzingErrorCode {
     TOO_MANY_ARGUMENTS("Too many arguments in call"),
     MISSING_ARGUMENT("Missing argument for parameter '%s'"),
 
-    UNRESOLVED_OPERATOR("Operator '%s' with %d operand(s) could not be resolved"),
-
+    REDEFINED_LOCAL("Local variable '%s' is already defined in this scope"),
     INVALID_ASSIGNMENT_TARGET("Invalid assignment target: '%s' is a %s"),
     CANNOT_ASSIGN_FINAL("Cannot assign to final '%s'"),
     INVALID_ASSIGNMENT_ARITY("Assignment requires exactly two operands"),
     INCOMPATIBLE_ASSIGNMENT(
             "Cannot assign a value of type '%s' to '%s' of type '%s'"),
 
-    CALLEE_USED_AS_VALUE("'%s' is a %s and must be called; it cannot be used as a value");
+    CALLEE_USED_AS_VALUE("'%s' is a %s and must be called; it cannot be used as a value"),
+
+    BREAK_OUTSIDE_LOOP("break outside loop"),
+    CONTINUE_OUTSIDE_LOOP("continue outside loop");
 
     public static final String TAG = "ANALYZER";
 

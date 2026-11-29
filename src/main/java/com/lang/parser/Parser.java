@@ -547,6 +547,12 @@ public class Parser {
             if (t == null)
                 break;
 
+            if(t.is(EQUALS)) {
+                stream.advance();
+                Expr value = postfix();
+                return new AssignExpr(expr, value, between(expr, value));
+            }
+
             if (t.is(DOT)) {
                 stream.advance();
                 MemberExpr me = new MemberExpr(expr, null, pos(t));

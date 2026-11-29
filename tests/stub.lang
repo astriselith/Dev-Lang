@@ -1,70 +1,120 @@
 class Any() {
-    operator a: Self =::<T> b: T : T;
-
 };
+
 class Void();
+
 class Null();
 
 class Bool() : Stringfiable() {
-    operator ! a: Self : Self;
-    operator a: Self && b: Self : Self;
-    operator a: Self || b: Self : Self;
-    operator a: Self == b: Self : Self;
-    operator a: Self != b: Self : Self;
+    method not(): Bool;
+    method and(b: Bool): Bool;
+    method or(b: Bool): Bool;
+    method equals(b: Bool): Bool;
+    method notEquals(b: Bool): Bool;
 
-    fun stringfy(): String;
+    static method sNot(a: Bool): Bool;
+    static method sAnd(a: Bool, b: Bool): Bool;
+    static method sOr(a: Bool, b: Bool): Bool;
+    static method sEquals(a: Bool, b: Bool): Bool;
+    static method sNotEquals(a: Bool, b: Bool): Bool;
+
+    method stringfy(): String;
 };
 
 class Int() : Stringfiable() {
-    operator a: Self + b: Self : Self;
-    operator a: Self - b: Self : Self;
-    operator a: Self * b: Self : Self;
-    operator a: Self / b: Self : Self;
-    operator a: Self % b: Self : Self;
-    operator a: Self ! b: Self: Self;
-    operator a: Self ! : Self;
-    operator - a: Self : Self;
-    operator + a: Self : Self;
+    static method sParse(s: String): Int;
 
-    operator a: Self == b: Self : Bool;
-    operator a: Self != b: Self : Bool;
-    operator a: Self < b: Self : Bool;
-    operator a: Self > b: Self : Bool;
-    operator a: Self <= b: Self : Bool;
-    operator a: Self >= b: Self : Bool;
+    method plus(b: Int): Int;
+    method minus(b: Int): Int;
+    method times(b: Int): Int;
+    method divide(b: Int): Int;
+    method modulo(b: Int): Int;
 
-    fun toFloat(): Float;
-    fun stringfy(): String;
+    method bitNot(): Int;
+    method negate(): Int;
+    method positive(): Int;
+
+    method equals(b: Int): Bool;
+    method notEquals(b: Int): Bool;
+    method lessThan(b: Int): Bool;
+    method greaterThan(b: Int): Bool;
+    method lessOrEqual(b: Int): Bool;
+    method greaterOrEqual(b: Int): Bool;
+
+    static method sPlus(a: Int, b: Int): Int;
+    static method sMinus(a: Int, b: Int): Int;
+    static method sTimes(a: Int, b: Int): Int;
+    static method sDivide(a: Int, b: Int): Int;
+    static method sModulo(a: Int, b: Int): Int;
+
+    static method sBitNot(a: Int): Int;
+    static method sNegate(a: Int): Int;
+    static method sPositive(a: Int): Int;
+
+    static method sEquals(a: Int, b: Int): Bool;
+    static method sNotEquals(a: Int, b: Int): Bool;
+    static method sLessThan(a: Int, b: Int): Bool;
+    static method sGreaterThan(a: Int, b: Int): Bool;
+    static method sLessOrEqual(a: Int, b: Int): Bool;
+    static method sGreaterOrEqual(a: Int, b: Int): Bool;
+
+    method toFloat(): Float;
+    method stringfy(): String;
 };
 
 class Float() : Stringfiable() {
-    operator a: Self + b: Self : Self;
-    operator a: Self - b: Self : Self;
-    operator a: Self * b: Self : Self;
-    operator a: Self / b: Self : Self;
-    operator a: Self % b: Self : Self;
-    operator - a: Self : Self;
-    operator + a: Self : Self;
+    static method sParse(s: String): Float;
 
-    operator a: Self == b: Self : Bool;
-    operator a: Self != b: Self : Bool;
-    operator a: Self < b: Self : Bool;
-    operator a: Self > b: Self : Bool;
-    operator a: Self <= b: Self : Bool;
-    operator a: Self >= b: Self : Bool;
+    method plus(b: Float): Float;
+    method minus(b: Float): Float;
+    method times(b: Float): Float;
+    method divide(b: Float): Float;
+    method modulo(b: Float): Float;
 
-    fun toInt(): Int;
-    fun stringfy(): String;
+    method negate(): Float;
+    method positive(): Float;
+
+    method equals(b: Float): Bool;
+    method notEquals(b: Float): Bool;
+    method lessThan(b: Float): Bool;
+    method greaterThan(b: Float): Bool;
+    method lessOrEqual(b: Float): Bool;
+    method greaterOrEqual(b: Float): Bool;
+
+    static method sPlus(a: Float, b: Float): Float;
+    static method sMinus(a: Float, b: Float): Float;
+    static method sTimes(a: Float, b: Float): Float;
+    static method sDivide(a: Float, b: Float): Float;
+    static method sModulo(a: Float, b: Float): Float;
+
+    static method sNegate(a: Float): Float;
+    static method sPositive(a: Float): Float;
+
+    static method sEquals(a: Float, b: Float): Bool;
+    static method sNotEquals(a: Float, b: Float): Bool;
+    static method sLessThan(a: Float, b: Float): Bool;
+    static method sGreaterThan(a: Float, b: Float): Bool;
+    static method sLessOrEqual(a: Float, b: Float): Bool;
+    static method sGreaterOrEqual(a: Float, b: Float): Bool;
+
+    method toInt(): Int;
+    method stringfy(): String;
 };
 
 class String() : Stringfiable() {
-    operator a: Self + b: Stringfiable : String;
-    operator a: Self == b: Self : Bool;
-    operator a: Self != b: Self : Bool;
+    method concat(b: Stringfiable): String;
+    method equals(b: String): Bool;
+    method notEquals(b: String): Bool;
 
-    fun stringfy(): String;
+    static method sConcat(a: String, b: Stringfiable): String;
+    static method sEquals(a: String, b: String): Bool;
+    static method sNotEquals(a: String, b: String): Bool;
+
+    method stringfy(): String;
 };
 
 class Stringfiable() {
-    fun stringfy(): String;
+    static method sOfStringfiable(v: Stringfiable): Stringfiable;
+
+    method stringfy(): String;
 };

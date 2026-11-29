@@ -4,10 +4,7 @@ comment
 public class Test() {
 
     public static method main() {
-        let test -> null;
-         test?;
-    };
-
-    public static operator prefix ? (self: Test) {
+        let test: Bool -> true;
+        test = 10;
     };
 };

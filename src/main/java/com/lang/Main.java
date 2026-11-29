@@ -29,7 +29,12 @@ public class Main {
     private static final int CONTEXT_LINES = 3;
 
     public static void main(String[] args) throws Exception {
-        runInteractive();
+        if (args.length == 0)
+            runInteractive();
+
+        String command = args[0];
+        String[] arguments = Arrays.copyOfRange(args, 1, args.length-1);
+        dispatch(command, arguments);
     }
 
     private static void runInteractive() {
@@ -39,16 +44,19 @@ public class Main {
             try {
                 System.out.print("> ");
                 String line = reader.readLine();
-                if (line == null) break;
+                if (line == null)
+                    break;
 
                 line = line.trim();
-                if (line.isEmpty()) continue;
+                if (line.isEmpty())
+                    continue;
 
                 String[] tokens = line.split("\\s+");
                 String command = tokens[0];
                 String[] arguments = Arrays.copyOfRange(tokens, 1, tokens.length);
 
-                if (!dispatch(command, arguments)) break;
+                if (!dispatch(command, arguments))
+                    break;
             } catch (Exception e) {
                 System.err.println("Erro: " + e.getMessage());
                 e.printStackTrace();
@@ -57,7 +65,8 @@ public class Main {
     }
 
     private static boolean dispatch(String command, String[] arguments) {
-        if (command.equals("exit")) return false;
+        if (command.equals("exit"))
+            return false;
 
         if (command.equals("help")) {
             printHelp();
@@ -135,27 +144,32 @@ public class Main {
         boolean validStub = stub != null && parse(stub);
         List<CompilationUnit> validUnits = new ArrayList<>();
         for (CompilationUnit unit : units) {
-            if (parse(unit)) validUnits.add(unit);
+            if (parse(unit))
+                validUnits.add(unit);
         }
 
         SymbolTable table = new SymbolTable();
 
         List<CompilationUnit> all = new ArrayList<>();
-        if (validStub) all.add(stub);
+        if (validStub)
+            all.add(stub);
         all.addAll(validUnits);
 
-        for (CompilationUnit unit : all) new Register(table, unit).register();
-        for (CompilationUnit unit : all) new Linker(table, unit).link();
-        for (CompilationUnit unit : validUnits) new Analyzer(table, unit).analyze();
+        for (CompilationUnit unit : all)
+            new Register(table, unit).register();
+        for (CompilationUnit unit : all)
+            new Linker(table, unit).link();
+        for (CompilationUnit unit : validUnits)
+            new Analyzer(table, unit).analyze();
 
         Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
         for (CompilationUnit unit : units)
             grouped.computeIfAbsent(unit.getFilePath(), k -> new ArrayList<>())
-                   .addAll(flatten(unit.getDiagnostics()));
+                    .addAll(flatten(unit.getDiagnostics()));
 
         if (stub != null)
             grouped.computeIfAbsent(stub.getFilePath(), k -> new ArrayList<>())
-                   .addAll(flatten(stub.getDiagnostics()));
+                    .addAll(flatten(stub.getDiagnostics()));
 
         String stubPath = stub != null ? stub.getFilePath() : null;
 
@@ -167,9 +181,11 @@ public class Main {
 
     private static List<Diagnostic> flatten(Map<String, List<Diagnostic>> map) {
         List<Diagnostic> out = new ArrayList<>();
-        if (map == null) return out;
+        if (map == null)
+            return out;
         for (List<Diagnostic> list : map.values()) {
-            if (list != null) out.addAll(list);
+            if (list != null)
+                out.addAll(list);
         }
         return out;
     }
@@ -195,7 +211,8 @@ public class Main {
         int maxLine = 0;
 
         for (Diagnostic d : diagnostics) {
-            if (d.getSeverity() > minSeverity) continue;
+            if (d.getSeverity() > minSeverity)
+                continue;
             shown.add(d);
             Position p = d.getPosition();
             if (p != null && p != Position.UNKNOWN && p.getFirstLineCount() >= 0) {
@@ -203,7 +220,8 @@ public class Main {
                 maxLine = Math.max(maxLine, p.getLastLineCount());
             }
         }
-        if (shown.isEmpty()) return;
+        if (shown.isEmpty())
+            return;
 
         int readFrom = Math.max(1, minLine - CONTEXT_LINES);
         int readTo = maxLine + CONTEXT_LINES;
@@ -234,7 +252,8 @@ public class Main {
 
         for (int ln = ctxFrom; ln <= ctxTo; ln++) {
             String src = lines[ln - readFrom];
-            if (src == null) continue;
+            if (src == null)
+                continue;
             System.out.println(src);
 
             int col = -1, len = 0;
@@ -251,14 +270,17 @@ public class Main {
                 len = Math.max(1, src.length());
             }
 
-            if (col >= 0) printCaret(col, len);
+            if (col >= 0)
+                printCaret(col, len);
         }
     }
 
     private static void printCaret(int col1Based, int len) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 1; i < col1Based; i++) sb.append(' ');
-        for (int i = 0; i < Math.max(1, len); i++) sb.append('^');
+        for (int i = 1; i < col1Based; i++)
+            sb.append(' ');
+        for (int i = 0; i < Math.max(1, len); i++)
+            sb.append('^');
         System.out.println(sb);
     }
 
@@ -270,8 +292,10 @@ public class Main {
             int n = 0;
             while ((line = br.readLine()) != null) {
                 n++;
-                if (n < fromLine) continue;
-                if (n > toLine) break;
+                if (n < fromLine)
+                    continue;
+                if (n > toLine)
+                    break;
                 out[n - fromLine] = line;
             }
         } catch (IOException e) {
