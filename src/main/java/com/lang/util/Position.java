@@ -33,6 +33,10 @@ public class Position {
     public int getColumnStart()    { return start - firstLineStart; }
     public int getColumnEnd()      { return end - lastLineStart; }
 
+    public int lineCount()         { return lastLineCount - firstLineCount + 1; }
+
+    public int columnCount()       { return getColumnEnd() - getColumnStart(); }
+
     public int length()            { return end - start; }
 
     public static Position between(Position start, Position end) {

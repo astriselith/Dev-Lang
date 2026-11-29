@@ -22,27 +22,25 @@ public abstract class Symbol {
 
     public boolean isClass()              { return this instanceof ClassSymbol; }
     public boolean isSuper()              { return this instanceof SuperSymbol; }
-    public boolean isAnno()               { return this instanceof AnnoSymbol; }
     public boolean isMember()             { return this instanceof MemberSymbol; }
     public boolean isCallable()           { return this instanceof CallableSymbol; }
-    public boolean isFun()                { return this instanceof FunSymbol; }
+    public boolean isMethod()                { return this instanceof MethodSymbol; }
     public boolean isOperator()           { return this instanceof OperatorSymbol; }
-    public boolean isParam()              { return this instanceof ParamSymbol; }
-    public boolean isVar()                { return this instanceof VarSymbol; }
-    public boolean isTypeParam()          { return this instanceof TypeParamSymbol; }
-    public boolean isParameterizedClass() { return this instanceof ParameterizedClassSymbol; }
+    public boolean isParameter()              { return this instanceof ParameterSymbol; }
+    public boolean isField()                { return this instanceof FieldSymbol; }
+    public boolean isTypeParameter()          { return this instanceof TypeParameterSymbol; }
+    public boolean isParameterized() { return this instanceof ParameterizedSymbol; }
 
     public ClassSymbol asClass()                          { return isClass() ? (ClassSymbol) this : null; }
     public SuperSymbol asSuper()                          { return isSuper() ? (SuperSymbol) this : null; }
-    public AnnoSymbol asAnno()                            { return isAnno() ? (AnnoSymbol) this : null; }
     public MemberSymbol asMember()                        { return isMember() ? (MemberSymbol) this : null; }
     public CallableSymbol asCallable()                    { return isCallable() ? (CallableSymbol) this : null; }
-    public FunSymbol asFun()                              { return isFun() ? (FunSymbol) this : null; }
+    public MethodSymbol asMethod()                              { return isMethod() ? (MethodSymbol) this : null; }
     public OperatorSymbol asOperator()                    { return isOperator() ? (OperatorSymbol) this : null; }
-    public ParamSymbol asParam()                          { return isParam() ? (ParamSymbol) this : null; }
-    public VarSymbol asVar()                              { return isVar() ? (VarSymbol) this : null; }
-    public TypeParamSymbol asTypeParam()                  { return isTypeParam() ? (TypeParamSymbol) this : null; }
-    public ParameterizedClassSymbol asParameterizedClass(){ return isParameterizedClass() ? (ParameterizedClassSymbol) this : null; }
+    public ParameterSymbol asParameter()                          { return isParameter() ? (ParameterSymbol) this : null; }
+    public FieldSymbol asField()                              { return isField() ? (FieldSymbol) this : null; }
+    public TypeParameterSymbol asTypeParameter()                  { return isTypeParameter() ? (TypeParameterSymbol) this : null; }
+    public ParameterizedSymbol asParameterized(){ return isParameterized() ? (ParameterizedSymbol) this : null; }
 
     public static void resetCounter() {
         globalCounter = 0;

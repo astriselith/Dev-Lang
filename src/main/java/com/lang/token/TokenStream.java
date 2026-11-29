@@ -1,6 +1,7 @@
 package com.lang.token;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.function.Predicate;
 
 public abstract class TokenStream {
@@ -10,8 +11,7 @@ public abstract class TokenStream {
 
     private int head = 0;
     private int tail = -1;
-    private boolean hitEof = false;
-    private int eofIndex = -1;
+    private int eof = -1;
 
     private Predicate<Token> filter = t -> true;
 
@@ -31,50 +31,30 @@ public abstract class TokenStream {
         this.filter = filter != null ? filter : t -> true;
     }
 
+    public Predicate<Token> getFilter() {
+        return filter;
+    }
+
     protected abstract Token fetchNext();
 
     public abstract void close() throws IOException;
 
     private void maintainWindow() {
-        int neededPhysicalIndex = head + window;
-
-        if (neededPhysicalIndex >= buffer.length && !hitEof) {
-            int startCopySource = Math.max(0, head - window);
-            int elementsToKeep = (tail - startCopySource) + 1;
-
-            if (elementsToKeep > 0) {
-                System.arraycopy(buffer, startCopySource, buffer, 0, elementsToKeep);
-            }
-
-            int displacement = startCopySource;
-            this.head -= displacement;
-            this.tail -= displacement;
-            if (eofIndex >= 0) {
-                eofIndex -= displacement;
-            }
-
-            for (int i = Math.max(0, elementsToKeep); i < buffer.length; i++) {
-                buffer[i] = null;
-            }
+        if (head + window >= buffer.length && eof < 0) {
+            int start = Math.max(0, head - window), keep = tail - start + 1;
+            if (keep > 0)
+                System.arraycopy(buffer, start, buffer, 0, keep);
+            head -= start;
+            tail -= start;
         }
 
-        while (tail < (head + window) && !hitEof) {
-            if (tail + 1 >= buffer.length) {
-                break;
-            }
-
+        while (tail < head + window && eof < 0 && tail + 1 < buffer.length) {
             Token next = fetchNext();
-
-            if (next != null && next.type != Token.EOF && !filter.test(next)) {
+            if (next != null && next.type != Token.EOF && !filter.test(next))
                 continue;
-            }
-
-            tail++;
-            buffer[tail] = next;
-
-            if (next.type == Token.EOF) {
-                hitEof = true;
-                eofIndex = tail;
+            buffer[++tail] = next;
+            if (next != null && next.type == Token.EOF) {
+                eof = tail;
                 break;
             }
         }
@@ -83,8 +63,7 @@ public abstract class TokenStream {
     protected Token offset(int index) {
         if (index < -window || index > window) {
             throw new IndexOutOfBoundsException(
-                    "Index " + index + " out of allowed window ["
-                            + (-window) + ", " + window + "]");
+                    "Index " + index + " out of allowed window [" + (-window) + ", " + window + "]");
         }
 
         maintainWindow();
@@ -96,9 +75,8 @@ public abstract class TokenStream {
         }
 
         if (target > tail) {
-            if (hitEof) {
+            if (eof >= 0 && target > eof)
                 return Token.EMPTY;
-            }
             throw new IndexOutOfBoundsException(
                     "Index " + target + " not yet loaded or out of bounds. Tail: " + tail);
         }
@@ -138,7 +116,7 @@ public abstract class TokenStream {
 
     public boolean isAtEnd() {
         maintainWindow();
-        if (hitEof && head >= eofIndex) {
+        if (eof >= 0 && head >= eof) {
             return true;
         }
         return head > tail;
@@ -306,30 +284,6 @@ public abstract class TokenStream {
         return true;
     }
 
-    public Token expect(int type) {
-        Token token = peek();
-        if (token == null || token.type != type) {
-            throw new IllegalStateException(
-                    "Expected " + Token.typeName(type) +
-                            " but found " +
-                            (token != null ? Token.typeName(token.type) : "EOF"));
-        }
-        advance();
-        return token;
-    }
-
-    public Token expect(String lexeme) {
-        Token token = peek();
-        if (token == null || token.lexeme == null || !token.lexeme.equals(lexeme)) {
-            throw new IllegalStateException(
-                    "Expected \"" + lexeme +
-                            "\" but found \"" +
-                            (token != null ? token.lexeme : "EOF") + "\"");
-        }
-        advance();
-        return token;
-    }
-
     public int getHead() {
         return head;
     }
@@ -343,12 +297,9 @@ public abstract class TokenStream {
     }
 
     public void reset() {
-        for (int i = 0; i < buffer.length; i++) {
-            buffer[i] = null;
-        }
+        Arrays.fill(buffer, null);
         head = 0;
         tail = -1;
-        hitEof = false;
-        eofIndex = -1;
+        eof = -1;
     }
 }

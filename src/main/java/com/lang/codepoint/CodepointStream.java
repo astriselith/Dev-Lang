@@ -1,6 +1,7 @@
 package com.lang.codepoint;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 public abstract class CodepointStream {
 
@@ -9,8 +10,7 @@ public abstract class CodepointStream {
 
     private int head = 0;
     private int tail = -1;
-    private boolean hitEof = false;
-    private int eofIndex = -1;
+    private int eof = -1;
 
     protected CodepointStream() {
         this(10);
@@ -29,45 +29,29 @@ public abstract class CodepointStream {
     public abstract void close() throws IOException;
 
     private void maintainWindow() {
-        int neededPhysicalIndex = head + window;
+        if (head + window >= buffer.length && eof < 0) {
+            int start = Math.max(0, head - window);
+            int keep = tail - start + 1;
 
-        if (neededPhysicalIndex >= buffer.length && !hitEof) {
-            int startCopySource = Math.max(0, head - window);
-            int elementsToKeep = (tail - startCopySource) + 1;
-
-            if (elementsToKeep > 0) {
-                System.arraycopy(buffer, startCopySource, buffer, 0, elementsToKeep);
+            if (keep > 0) {
+                System.arraycopy(buffer, start, buffer, 0, keep);
             }
 
-            int displacement = startCopySource;
-            this.head -= displacement;
-            this.tail -= displacement;
-            if (eofIndex >= 0) {
-                eofIndex -= displacement;
-            }
-
-            for (int i = Math.max(0, elementsToKeep); i < buffer.length; i++) {
-                buffer[i] = 0;
-            }
+            head -= start;
+            tail -= start;
+            // eofIndex < 0 aqui, nada a ajustar
         }
 
-        while (tail < (head + window) && !hitEof) {
-            if (tail + 1 >= buffer.length) {
-                break;
-            }
-
+        while (tail < head + window && eof < 0 && tail + 1 < buffer.length) {
             int next = fetchNext();
 
             if (next == Codepoint.EOF) {
-                tail++;
-                buffer[tail] = Codepoint.EOF;
-                hitEof = true;
-                eofIndex = tail;
+                buffer[++tail] = Codepoint.EOF;
+                eof = tail;
                 break;
             }
 
-            tail++;
-            buffer[tail] = next;
+            buffer[++tail] = next;
         }
     }
 
@@ -83,11 +67,12 @@ public abstract class CodepointStream {
         int target = head + index;
 
         if (target < 0) {
-            throw new IndexOutOfBoundsException("Index " + target + " is negative (outside history).");
+            throw new IndexOutOfBoundsException(
+                    "Index " + target + " is negative (outside history).");
         }
 
         if (target > tail) {
-            if (hitEof) {
+            if (eof >= 0) {
                 return Codepoint.EOF;
             }
             throw new IndexOutOfBoundsException(
@@ -119,7 +104,7 @@ public abstract class CodepointStream {
 
     public boolean isAtEnd() {
         maintainWindow();
-        if (hitEof && head >= eofIndex) {
+        if (eof >= 0 && head >= eof) {
             return true;
         }
         return head > tail;
@@ -207,12 +192,9 @@ public abstract class CodepointStream {
     }
 
     public void reset() {
-        for (int i = 0; i < buffer.length; i++) {
-            buffer[i] = 0;
-        }
+        Arrays.fill(buffer, 0);
         head = 0;
         tail = -1;
-        hitEof = false;
-        eofIndex = -1;
+        eof = -1;
     }
 }

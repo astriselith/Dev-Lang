@@ -12,23 +12,23 @@ public class ClassDecl extends CallableDecl {
     public ClassDecl() {
     }
 
-    public ClassDecl(List<AnnoDecl> annotations, List<Modifier> modifiers,
-                     Identifier name, List<ParamDecl> parameters,
-                     List<SuperDecl> supers, List<TypeParamDecl> typeParameters,
+    public ClassDecl(List<Modifier> modifiers,
+                     Identifier name, List<ParameterDecl> parameters,
+                     List<SuperDecl> supers, List<TypeParameterDecl> typeParameters,
                      List<MemberDecl> members, Position position) {
-        super(annotations, modifiers, name,
+        super(modifiers, name,
               selfType(name, typeParameters, position),
               typeParameters, parameters, position);
         this.supers = supers;
         this.members = members;
     }
 
-    private static Typed selfType(Identifier name, List<TypeParamDecl> typeParameters,
+    private static Typed selfType(Identifier name, List<TypeParameterDecl> typeParameters,
             Position position) {
         if (typeParameters == null || typeParameters.isEmpty())
             return new RefTyped(name, position);
         List<Typed> arguments = new ArrayList<>(typeParameters.size());
-        for (TypeParamDecl parameter : typeParameters)
+        for (TypeParameterDecl parameter : typeParameters)
             arguments.add(new RefTyped(parameter.name, position));
         return new ParameterizedRefTyped(name, arguments, position);
     }

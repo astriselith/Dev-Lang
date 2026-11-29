@@ -8,11 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public class TypeParamSymbol extends Symbol {
+public class TypeParameterSymbol extends Symbol {
 
     private final Map<String, Symbol> bounds;
 
-    public TypeParamSymbol(String name) {
+    public TypeParameterSymbol(String name) {
         super(name);
         this.bounds = new LinkedHashMap<>();
     }
@@ -50,18 +50,18 @@ public class TypeParamSymbol extends Symbol {
                 continue;
             if (bound.isClass()) {
                 result.add(bound.asClass());
-            } else if (bound.isParameterizedClass()) {
-                result.add(bound.asParameterizedClass().getBase());
+            } else if (bound.isParameterized()) {
+                result.add(bound.asParameterized().getBase());
             }
         }
         return Collections.unmodifiableList(result);
     }
 
-    public FunSymbol getFun(String name) {
+    public MethodSymbol getFun(String name) {
         Set<ClassSymbol> seen = new LinkedHashSet<>();
         for (ClassSymbol cls : getBaseBounds()) {
             while (cls != null && seen.add(cls)) {
-                FunSymbol f = cls.getDeclaredFun(name);
+                MethodSymbol f = cls.getDeclaredFun(name);
                 if (f != null)
                     return f;
                 cls = cls.getBaseSupers().isEmpty() ? null : cls.getBaseSupers().get(0);
@@ -70,11 +70,11 @@ public class TypeParamSymbol extends Symbol {
         return null;
     }
 
-    public VarSymbol getVar(String name) {
+    public FieldSymbol getVar(String name) {
         Set<ClassSymbol> seen = new LinkedHashSet<>();
         for (ClassSymbol cls : getBaseBounds()) {
             while (cls != null && seen.add(cls)) {
-                VarSymbol v = cls.getDeclaredVar(name);
+                FieldSymbol v = cls.getDeclaredVar(name);
                 if (v != null)
                     return v;
                 cls = cls.getBaseSupers().isEmpty() ? null : cls.getBaseSupers().get(0);

@@ -12,11 +12,11 @@ public class OperatorDecl extends CallableDecl {
     public OperatorDecl() {
     }
 
-    public OperatorDecl(List<AnnoDecl> annotations, List<Modifier> modifiers,
-                        int kind, List<ParamDecl> parameters, Operator operator,
+    public OperatorDecl(List<Modifier> modifiers,
+                        int kind, List<ParameterDecl> parameters, Operator operator,
                         Typed type, BlockStmt body,
-                        List<TypeParamDecl> typeParameters, Position position) {
-        super(annotations, modifiers,
+                        List<TypeParameterDecl> typeParameters, Position position) {
+        super(modifiers,
               new Identifier(operator.lexeme, position),
               type, typeParameters, parameters, position);
         this.kind = kind;

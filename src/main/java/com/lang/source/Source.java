@@ -56,13 +56,13 @@ public class Source extends CodepointStream {
         return new Source(Files.newInputStream(path, StandardOpenOption.READ), Files.size(path), unit);
     }
 
-    private void error(SourceErrorCode code, long byteOffset, Object... args) {
+    private void err(SourceErrorCode code, long byteOffset, Object... args) {
         if (unit == null) return;
         unit.addDiagnostic(TAG, Diagnostic.error(null,
                 code.format(args) + " [byte " + byteOffset + "]"));
     }
 
-    private void warning(SourceErrorCode code, long byteOffset, Object... args) {
+    private void warn(SourceErrorCode code, long byteOffset, Object... args) {
         if (unit == null) return;
         unit.addDiagnostic(TAG, Diagnostic.warning(null,
                 code.format(args) + " [byte " + byteOffset + "]"));
@@ -125,21 +125,21 @@ public class Source extends CodepointStream {
             int width = Codepoint.width(firstByte);
 
             if (width == 0) {
-                error(INVALID_LEADING_BYTE, currentByteOffset);
+                err(INVALID_LEADING_BYTE, currentByteOffset);
                 buffer.position(pos + 1);
                 currentByteOffset += 1;
                 continue;
             }
 
             if (length >= 0 && currentByteOffset + width > length) {
-                error(TRUNCATED_SEQUENCE, currentByteOffset);
+                err(TRUNCATED_SEQUENCE, currentByteOffset);
                 buffer.position(buffer.limit());
                 currentByteOffset += buffer.remaining();
                 return Codepoint.EOF;
             }
 
             if (!ensureBytesAvailable(width)) {
-                error(TRUNCATED_SEQUENCE, currentByteOffset);
+                err(TRUNCATED_SEQUENCE, currentByteOffset);
                 buffer.position(buffer.limit());
                 currentByteOffset += buffer.remaining();
                 return Codepoint.EOF;
@@ -163,7 +163,7 @@ public class Source extends CodepointStream {
                 }
 
                 if (invalid) {
-                    error(INVALID_CONTINUATION, currentByteOffset);
+                    err(INVALID_CONTINUATION, currentByteOffset);
                     buffer.position(pos + 1);
                     currentByteOffset += 1;
                     continue;
@@ -173,39 +173,39 @@ public class Source extends CodepointStream {
             int minValue = Codepoint.minValue(width);
 
             if (codepoint < minValue) {
-                error(OVERLONG_ENCODING, currentByteOffset);
+                err(OVERLONG_ENCODING, currentByteOffset);
                 buffer.position(pos + width);
                 currentByteOffset += width;
                 continue;
             }
 
             if (Codepoint.isSurrogate(codepoint)) {
-                error(SURROGATE_CODEPOINT, currentByteOffset, codepoint);
+                err(SURROGATE_CODEPOINT, currentByteOffset, codepoint);
                 buffer.position(pos + width);
                 currentByteOffset += width;
                 continue;
             }
 
             if (!Codepoint.isValid(codepoint)) {
-                error(OUT_OF_RANGE_CODEPOINT, currentByteOffset, codepoint);
+                err(OUT_OF_RANGE_CODEPOINT, currentByteOffset, codepoint);
                 buffer.position(pos + width);
                 currentByteOffset += width;
                 continue;
             }
 
             if (codepoint == 0xFEFF && currentByteOffset == 0) {
-                warning(BOM_PRESENT, currentByteOffset);
+                warn(BOM_PRESENT, currentByteOffset);
                 buffer.position(pos + width);
                 currentByteOffset += width;
                 continue;
             }
 
             if (codepoint == Codepoint.EMPTY) {
-                warning(NULL_BYTE, currentByteOffset);
+                warn(NULL_BYTE, currentByteOffset);
             } else if (codepoint < 0x20 && !Codepoint.isWhitespace(codepoint)) {
-                warning(CONTROL_CHARACTER, currentByteOffset, codepoint);
+                warn(CONTROL_CHARACTER, currentByteOffset, codepoint);
             } else if (codepoint == 0xFFFD) {
-                warning(REPLACEMENT_CHARACTER, currentByteOffset);
+                warn(REPLACEMENT_CHARACTER, currentByteOffset);
             }
 
             buffer.position(pos + width);

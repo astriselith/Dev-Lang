@@ -28,4 +28,11 @@ public class OperatorExpr extends Expr {
     public boolean isPostfix() { return kind == Operator.POSTFIX; }
     public boolean isUnary()   { return isPrefix() || isPostfix(); }
     public boolean isBinary()  { return isInfix(); }
+
+    @Override
+    public <T> T accept(ExprVisitor<T> visitor) {
+        return visitor.visitOperatorExpr(this);
+    }
+
+    
 }

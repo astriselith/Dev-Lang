@@ -6,29 +6,29 @@ import java.util.Map;
 
 public abstract class CallableSymbol extends MemberSymbol {
 
-    private final Map<String, TypeParamSymbol> typeParameters = new LinkedHashMap<>();
-    private final Map<String, ParamSymbol> parameters = new LinkedHashMap<>();
+    private final Map<String, TypeParameterSymbol> typeParameters = new LinkedHashMap<>();
+    private final Map<String, ParameterSymbol> parameters = new LinkedHashMap<>();
     private Symbol type;
 
     protected CallableSymbol(String name) {
         super(name);
     }
 
-    public void addTypeParameter(TypeParamSymbol tp) {
+    public void addTypeParameter(TypeParameterSymbol tp) {
         this.typeParameters.put(tp.getName(), tp);
     }
 
-    public void setTypeParameters(Map<String, TypeParamSymbol> typeParameters) {
+    public void setTypeParameters(Map<String, TypeParameterSymbol> typeParameters) {
         this.typeParameters.clear();
         if (typeParameters != null)
             this.typeParameters.putAll(typeParameters);
     }
 
-    public TypeParamSymbol getTypeParameter(String name) {
+    public TypeParameterSymbol getTypeParameter(String name) {
         return this.typeParameters.get(name);
     }
 
-    public Map<String, TypeParamSymbol> getTypeParameters() {
+    public Map<String, TypeParameterSymbol> getTypeParameters() {
         return Collections.unmodifiableMap(typeParameters);
     }
 
@@ -40,21 +40,21 @@ public abstract class CallableSymbol extends MemberSymbol {
         return !typeParameters.isEmpty();
     }
 
-    public void addParameter(ParamSymbol p) {
+    public void addParameter(ParameterSymbol p) {
         this.parameters.put(p.getName(), p);
     }
 
-    public void setParameters(Map<String, ParamSymbol> parameters) {
+    public void setParameters(Map<String, ParameterSymbol> parameters) {
         this.parameters.clear();
         if (parameters != null)
             this.parameters.putAll(parameters);
     }
 
-    public ParamSymbol getParameter(String name) {
+    public ParameterSymbol getParameter(String name) {
         return this.parameters.get(name);
     }
 
-    public Map<String, ParamSymbol> getParameters() {
+    public Map<String, ParameterSymbol> getParameters() {
         return Collections.unmodifiableMap(parameters);
     }
 

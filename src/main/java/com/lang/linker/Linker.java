@@ -39,8 +39,6 @@ public class Linker implements DeclVisitor<Void> {
         ClassSymbol previousClass = currentClass;
         currentClass = symbol;
 
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(a -> a.accept(this));
         if (declaration.typeParameters != null)
             declaration.typeParameters.forEach(p -> p.accept(this));
         if (declaration.parameters != null)
@@ -64,9 +62,9 @@ public class Linker implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitTypeParamDecl(TypeParamDecl declaration) {
-        TypeParamSymbol parameter = declaration.symbol != null
-                ? declaration.symbol.asTypeParam()
+    public Void visitTypeParameterDecl(TypeParameterDecl declaration) {
+        TypeParameterSymbol parameter = declaration.symbol != null
+                ? declaration.symbol.asTypeParameter()
                 : null;
         if (parameter == null || declaration.bounds == null)
             return null;
@@ -77,7 +75,7 @@ public class Linker implements DeclVisitor<Void> {
             Symbol type = resolveType(boundType);
             if (type == null)
                 continue;
-            if (type.isTypeParam()) {
+            if (type.isTypeParameter()) {
                 report(boundType, INVALID_TYPE_PARAMETER_BOUND.format(
                         type.getName(), parameter.getName()));
                 continue;
@@ -94,7 +92,7 @@ public class Linker implements DeclVisitor<Void> {
         Symbol type = resolveType(declaration.type);
         if (type == null)
             return null;
-        if (!type.isClass() && !type.isParameterizedClass()) {
+        if (!type.isClass() && !type.isParameterized()) {
             report(declaration, INVALID_SUPER_TYPE.format(
                     type.getName(), currentClass != null ? currentClass.getName() : "<unknown>"));
             return null;
@@ -104,27 +102,10 @@ public class Linker implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitAnnoDecl(AnnoDecl declaration) {
-        if (!(declaration.symbol instanceof AnnoSymbol symbol))
-            return null;
-        Symbol type = resolveType(declaration.type);
-        if (type == null)
-            return null;
-        if (!type.isClass() && !type.isParameterizedClass()) {
-            report(declaration, INVALID_ANNOTATION_TYPE.format(type.getName()));
-            return null;
-        }
-        symbol.setType(type);
-        return null;
-    }
-
-    @Override
-    public Void visitVarDecl(VarDecl declaration) {
-        if (!(declaration.symbol instanceof VarSymbol symbol)
+    public Void visitFieldDecl(FieldDecl declaration) {
+        if (!(declaration.symbol instanceof FieldSymbol symbol)
                 || symbol.node != declaration)
             return null;
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(a -> a.accept(this));
 
         if (declaration.type != null) {
             Symbol type = resolveType(declaration.type);
@@ -146,8 +127,8 @@ public class Linker implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitFunDecl(FunDecl declaration) {
-        FunSymbol function = currentClass != null
+    public Void visitMethodDecl(MethodDecl declaration) {
+        MethodSymbol function = currentClass != null
                 ? currentClass.getDeclaredFun(declaration.name.source)
                 : null;
         if (function == null || function.node != declaration)
@@ -173,8 +154,6 @@ public class Linker implements DeclVisitor<Void> {
         CallableSymbol previous = currentCallable;
         currentCallable = symbol;
 
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(a -> a.accept(this));
         if (declaration.typeParameters != null)
             declaration.typeParameters.forEach(p -> p.accept(this));
         if (declaration.parameters != null)
@@ -190,8 +169,8 @@ public class Linker implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitParamDecl(ParamDecl declaration) {
-        if (!(declaration.symbol instanceof ParamSymbol parameter))
+    public Void visitParameterDecl(ParameterDecl declaration) {
+        if (!(declaration.symbol instanceof ParameterSymbol parameter))
             return null;
         if (declaration.type == null)
             return null;

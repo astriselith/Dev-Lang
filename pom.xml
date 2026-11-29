@@ -19,7 +19,7 @@
         <maven.compiler.release>25</maven.compiler.release>
         <main.class>com.lang.Main</main.class>
 
-        <lsp4j.version>0.23.1</lsp4j.version>
+        <lsp4j.version>0.20.0</lsp4j.version>
     </properties>
 
     <dependencies>

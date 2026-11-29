@@ -4,14 +4,14 @@ import java.util.List;
 
 import com.lang.util.Position;
 
-public class TypeParamDecl extends Decl {
+public class TypeParameterDecl extends Decl {
 	public Identifier name;
 	public List<Typed> bounds;
 
-	public TypeParamDecl() {
+	public TypeParameterDecl() {
 	}
 
-	public TypeParamDecl(Identifier name, List<Typed> bounds,
+	public TypeParameterDecl(Identifier name, List<Typed> bounds,
 			Position position) {
 		super(position);
 		this.name = name;
@@ -20,8 +20,7 @@ public class TypeParamDecl extends Decl {
 
 	@Override
 	public <T> T accept(DeclVisitor<T> visitor) {
-		return visitor.visitTypeParamDecl(this);
+		return visitor.visitTypeParameterDecl(this);
 	}
 
-	
 }

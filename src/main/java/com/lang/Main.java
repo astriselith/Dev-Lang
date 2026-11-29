@@ -1,6 +1,7 @@
 package com.lang;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,7 +9,9 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.lang.analyzer.Analyzer;
 import com.lang.lexer.Lexer;
@@ -19,8 +22,11 @@ import com.lang.source.Source;
 import com.lang.symbol.SymbolTable;
 import com.lang.unit.CompilationUnit;
 import com.lang.util.Diagnostic;
+import com.lang.util.Position;
 
 public class Main {
+
+    private static final int CONTEXT_LINES = 3;
 
     public static void main(String[] args) throws Exception {
         runInteractive();
@@ -33,19 +39,16 @@ public class Main {
             try {
                 System.out.print("> ");
                 String line = reader.readLine();
-                if (line == null)
-                    break;
+                if (line == null) break;
 
                 line = line.trim();
-                if (line.isEmpty())
-                    continue;
+                if (line.isEmpty()) continue;
 
                 String[] tokens = line.split("\\s+");
                 String command = tokens[0];
                 String[] arguments = Arrays.copyOfRange(tokens, 1, tokens.length);
 
-                if (!dispatch(command, arguments))
-                    break;
+                if (!dispatch(command, arguments)) break;
             } catch (Exception e) {
                 System.err.println("Erro: " + e.getMessage());
                 e.printStackTrace();
@@ -54,8 +57,7 @@ public class Main {
     }
 
     private static boolean dispatch(String command, String[] arguments) {
-        if (command.equals("exit"))
-            return false;
+        if (command.equals("exit")) return false;
 
         if (command.equals("help")) {
             printHelp();
@@ -109,7 +111,7 @@ public class Main {
                     System.err.println("--stub especificado mais de uma vez");
                     return;
                 }
-                stub = new CompilationUnit(stubPath.toString(), stubPath.getFileName().toString());
+                stub = new CompilationUnit(stubPath.toString());
                 continue;
             }
 
@@ -118,7 +120,7 @@ public class Main {
                 System.err.println("Arquivo não encontrado: " + path);
                 continue;
             }
-            units.add(new CompilationUnit(path.toString(), path.getFileName().toString()));
+            units.add(new CompilationUnit(path.toString()));
         }
 
         if (units.isEmpty()) {
@@ -133,30 +135,43 @@ public class Main {
         boolean validStub = stub != null && parse(stub);
         List<CompilationUnit> validUnits = new ArrayList<>();
         for (CompilationUnit unit : units) {
-            if (parse(unit))
-                validUnits.add(unit);
+            if (parse(unit)) validUnits.add(unit);
         }
 
         SymbolTable table = new SymbolTable();
 
         List<CompilationUnit> all = new ArrayList<>();
-        if (validStub)
-            all.add(stub);
+        if (validStub) all.add(stub);
         all.addAll(validUnits);
 
-        for (CompilationUnit unit : all)
-            new Register(table, unit).register();
+        for (CompilationUnit unit : all) new Register(table, unit).register();
+        for (CompilationUnit unit : all) new Linker(table, unit).link();
+        for (CompilationUnit unit : validUnits) new Analyzer(table, unit).analyze();
 
-        for (CompilationUnit unit : all)
-            new Linker(table, unit).link();
-
-        for (CompilationUnit unit : validUnits)
-            new Analyzer(table, unit).analyze();
-
+        Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
         for (CompilationUnit unit : units)
-            unit.printReport(Diagnostic.HINT);
+            grouped.computeIfAbsent(unit.getFilePath(), k -> new ArrayList<>())
+                   .addAll(flatten(unit.getDiagnostics()));
+
         if (stub != null)
-            stub.printReport(Diagnostic.ERROR);
+            grouped.computeIfAbsent(stub.getFilePath(), k -> new ArrayList<>())
+                   .addAll(flatten(stub.getDiagnostics()));
+
+        String stubPath = stub != null ? stub.getFilePath() : null;
+
+        for (Map.Entry<String, List<Diagnostic>> e : grouped.entrySet()) {
+            int minSeverity = e.getKey().equals(stubPath) ? Diagnostic.ERROR : Diagnostic.HINT;
+            printReport(e.getKey(), e.getValue(), minSeverity);
+        }
+    }
+
+    private static List<Diagnostic> flatten(Map<String, List<Diagnostic>> map) {
+        List<Diagnostic> out = new ArrayList<>();
+        if (map == null) return out;
+        for (List<Diagnostic> list : map.values()) {
+            if (list != null) out.addAll(list);
+        }
+        return out;
     }
 
     private static boolean parse(CompilationUnit unit) {
@@ -166,10 +181,102 @@ public class Main {
             Lexer lexer = new Lexer(source, unit);
             Parser parser = new Parser(lexer, unit);
             parser.parse();
+            return true;
         } catch (Exception e) {
             unit.addDiagnostic("PARSER", Diagnostic.error(null,
-                    "Erro ao processar " + unit.getFileName() + ": " + e.getMessage()));
+                    "Erro ao processar " + unit.getFilePath() + ": " + e.getMessage()));
+            return false;
         }
-        return !unit.hasDiagnostics(Diagnostic.ERROR);
+    }
+
+    private static void printReport(String filePath, List<Diagnostic> diagnostics, int minSeverity) {
+        List<Diagnostic> shown = new ArrayList<>();
+        int minLine = Integer.MAX_VALUE;
+        int maxLine = 0;
+
+        for (Diagnostic d : diagnostics) {
+            if (d.getSeverity() > minSeverity) continue;
+            shown.add(d);
+            Position p = d.getPosition();
+            if (p != null && p != Position.UNKNOWN && p.getFirstLineCount() >= 0) {
+                minLine = Math.min(minLine, p.getFirstLineCount());
+                maxLine = Math.max(maxLine, p.getLastLineCount());
+            }
+        }
+        if (shown.isEmpty()) return;
+
+        int readFrom = Math.max(1, minLine - CONTEXT_LINES);
+        int readTo = maxLine + CONTEXT_LINES;
+        String[] lines = (maxLine > 0) ? readLines(filePath, readFrom, readTo) : null;
+
+        for (Diagnostic d : shown) {
+            Position p = d.getPosition();
+
+            System.out.print(filePath);
+            System.out.print(" : ");
+            System.out.println(d.format());
+
+            if (lines != null && p != null && p != Position.UNKNOWN && p.getFirstLineCount() >= 0
+                    && p.getFirstLineCount() >= readFrom
+                    && p.getLastLineCount() <= readTo) {
+                printSourceWithCaret(lines, readFrom, readTo, p);
+            }
+            System.out.println();
+        }
+    }
+
+    private static void printSourceWithCaret(String[] lines, int readFrom, int readTo, Position p) {
+        int first = p.getFirstLineCount();
+        int last = p.getLastLineCount();
+
+        int ctxFrom = Math.max(readFrom, first - CONTEXT_LINES);
+        int ctxTo = Math.min(readTo, last + CONTEXT_LINES);
+
+        for (int ln = ctxFrom; ln <= ctxTo; ln++) {
+            String src = lines[ln - readFrom];
+            if (src == null) continue;
+            System.out.println(src);
+
+            int col = -1, len = 0;
+            if (ln == first) {
+                col = p.getColumnStart() + 1;
+                len = (first == last)
+                        ? Math.max(1, p.getColumnEnd() - p.getColumnStart())
+                        : Math.max(1, src.length() - p.getColumnStart());
+            } else if (ln == last) {
+                col = 1;
+                len = Math.max(1, p.getColumnEnd() + 1);
+            } else if (ln > first && ln < last) {
+                col = 1;
+                len = Math.max(1, src.length());
+            }
+
+            if (col >= 0) printCaret(col, len);
+        }
+    }
+
+    private static void printCaret(int col1Based, int len) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 1; i < col1Based; i++) sb.append(' ');
+        for (int i = 0; i < Math.max(1, len); i++) sb.append('^');
+        System.out.println(sb);
+    }
+
+    private static String[] readLines(String path, int fromLine, int toLine) {
+        int count = toLine - fromLine + 1;
+        String[] out = new String[count];
+        try (BufferedReader br = Files.newBufferedReader(Paths.get(path))) {
+            String line;
+            int n = 0;
+            while ((line = br.readLine()) != null) {
+                n++;
+                if (n < fromLine) continue;
+                if (n > toLine) break;
+                out[n - fromLine] = line;
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return out;
     }
 }

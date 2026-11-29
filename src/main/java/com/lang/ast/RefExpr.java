@@ -12,4 +12,10 @@ public class RefExpr extends Expr {
 		super(position);
 		this.name = name;
 	}
+
+	@Override
+	public <T> T accept(ExprVisitor<T> visitor) {
+		return visitor.visitRefExpr(this);
+	}
+	
 }

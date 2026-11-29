@@ -11,24 +11,18 @@ import java.util.Map;
 
 public class CompilationUnit {
     private final String filePath;
-    private final String fileName;
 
     private final List<Comment> comments = new ArrayList<>();
     private final List<ClassDecl> classes = new ArrayList<>();
 
     private final Map<String, List<Diagnostic>> diagnostics = new HashMap<>();
 
-    public CompilationUnit(String filePath, String fileName) {
+    public CompilationUnit(String filePath) {
         this.filePath = filePath;
-        this.fileName = fileName;
     }
 
     public String getFilePath() {
         return filePath;
-    }
-
-    public String getFileName() {
-        return fileName;
     }
 
     public void addComment(Comment comment) {
@@ -64,6 +58,7 @@ public class CompilationUnit {
                 .anyMatch(d -> d.getSeverity() <= severity);
     }
 
+    @SuppressWarnings("null")
     public boolean hasDiagnostics(int severity) {
         return diagnostics.values().stream()
                 .flatMap(List::stream)
@@ -81,14 +76,11 @@ public class CompilationUnit {
     public void printReport(int level) {
         if (level <= 0)
             return;
-        boolean any = diagnostics.values().stream()
-                .flatMap(List::stream)
-                .anyMatch(d -> d.getSeverity() <= level);
-        if (!any) {
-            System.out.println("OK: " + fileName);
+        if (!hasDiagnostics(level)) {
+            System.out.println("OK: " + filePath);
             return;
         }
-        System.out.println("\n=== COMPILATION REPORT: " + fileName + " ===");
+        System.out.println("\n=== COMPILATION REPORT: " + filePath + " ===");
         for (Map.Entry<String, List<Diagnostic>> entry : diagnostics.entrySet()) {
             List<Diagnostic> list = entry.getValue().stream()
                     .filter(d -> d.getSeverity() <= level)

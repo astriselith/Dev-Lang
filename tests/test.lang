@@ -1,15 +1,13 @@
+#
+comment
+#
 public class Test() {
 
-    @Deprecated()
-    public static fun main(args: String) {
-        let t -> (10!) + (10!2);
-        
-    };
-    public fun s(): Void {
-        this + this;
+    public static method main() {
+        let test -> null;
+         test?;
     };
 
-    public operator a:Test + b: Int : Test;
+    public static operator prefix ? (self: Test) {
+    };
 };
-
-class Deprecated(s: String) : Annotation();

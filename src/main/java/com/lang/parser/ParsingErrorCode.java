@@ -1,6 +1,8 @@
 package com.lang.parser;
 
 public enum ParsingErrorCode {
+	PARSER_ERROR("Parser error: %s"),
+
 	EXPECTED_TOKEN("Expected %s, found %s"),
 	UNEXPECTED_TOKEN("Unexpected token: %s"),
 	EXPECTED_AFTER("Expected %s after %s"),

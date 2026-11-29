@@ -1,15 +1,32 @@
+// ./src/main/java/com/lang/symbol/SymbolTable.java
 package com.lang.symbol;
 
 import com.lang.ast.Typed;
 import com.lang.ast.RefTyped;
 import com.lang.ast.ParameterizedRefTyped;
+
 import java.util.*;
 import java.util.function.Consumer;
 
 public class SymbolTable {
+
     private final Map<String, ClassSymbol> classes = new LinkedHashMap<>();
+    private final Map<String, SymbolTable> dependencies = new LinkedHashMap<>();
 
     public SymbolTable() {
+    }
+
+    public void addDependency(String name, SymbolTable table) {
+        if (name != null && table != null && table != this)
+            dependencies.put(name, table);
+    }
+
+    public boolean removeDependency(String name) {
+        return dependencies.remove(name) != null;
+    }
+
+    public Map<String, SymbolTable> getDependencies() {
+        return Collections.unmodifiableMap(dependencies);
     }
 
     public boolean addClass(ClassSymbol symbol) {
@@ -17,32 +34,48 @@ public class SymbolTable {
     }
 
     public ClassSymbol getClass(String name) {
-        return classes.get(name);
+        ClassSymbol local = classes.get(name);
+        if (local != null) return local;
+        for (SymbolTable table : dependencies.values()) {
+            ClassSymbol found = table.getClass(name);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     public boolean hasClass(String name) {
-        return classes.containsKey(name);
+        if (classes.containsKey(name)) return true;
+        for (SymbolTable table : dependencies.values()) {
+            if (table.hasClass(name)) return true;
+        }
+        return false;
     }
 
     public Map<String, ClassSymbol> getClasses() {
         return Collections.unmodifiableMap(classes);
     }
 
+    public Map<String, ClassSymbol> getVisibleClasses() {
+        Map<String, ClassSymbol> result = new LinkedHashMap<>();
+        for (SymbolTable table : dependencies.values())
+            result.putAll(table.getVisibleClasses());
+        result.putAll(classes);
+        return Collections.unmodifiableMap(result);
+    }
+
     public Symbol unwrap(Symbol sym) {
         if (sym == null)
             return null;
-        if (sym.isClass() || sym.isParameterizedClass() || sym.isTypeParam())
+        if (sym.isClass() || sym.isParameterized() || sym.isTypeParameter())
             return sym;
-        if (sym.isVar())
-            return sym.asVar().getType();
-        if (sym.isFun())
-            return sym.asFun().getType();
+        if (sym.isField())
+            return sym.asField().getType();
+        if (sym.isMethod())
+            return sym.asMethod().getType();
         if (sym.isOperator())
             return sym.asOperator().getType();
-        if (sym.isParam())
-            return sym.asParam().getType();
-        if (sym.isAnno())
-            return sym.asAnno().getType();
+        if (sym.isParameter())
+            return sym.asParameter().getType();
         return null;
     }
 
@@ -94,7 +127,7 @@ public class SymbolTable {
                 return null;
             }
 
-            Map<String, TypeParamSymbol> typeParameters = baseClass.getTypeParameters();
+            Map<String, TypeParameterSymbol> typeParameters = baseClass.getTypeParameters();
 
             if (typeParameters.size() != param.typeArguments.size()) {
                 if (report != null) {
@@ -116,7 +149,7 @@ public class SymbolTable {
                 }
             }
 
-            return new ParameterizedClassSymbol(baseClass, typeArgs);
+            return new ParameterizedSymbol(baseClass, typeArgs);
         }
 
         return null;
@@ -135,9 +168,9 @@ public class SymbolTable {
             return a == b;
         }
 
-        if (a.isParameterizedClass() && b.isParameterizedClass()) {
-            ParameterizedClassSymbol pa = a.asParameterizedClass();
-            ParameterizedClassSymbol pb = b.asParameterizedClass();
+        if (a.isParameterized() && b.isParameterized()) {
+            ParameterizedSymbol pa = a.asParameterized();
+            ParameterizedSymbol pb = b.asParameterized();
 
             if (pa.getBase() != pb.getBase()) {
                 return false;
@@ -158,20 +191,20 @@ public class SymbolTable {
             return true;
         }
 
-        if (a.isTypeParam() && b.isTypeParam()) {
+        if (a.isTypeParameter() && b.isTypeParameter()) {
             return a == b;
         }
 
-        if (a.isFun() && b.isFun()) {
-            FunSymbol fa = a.asFun();
-            FunSymbol fb = b.asFun();
+        if (a.isMethod() && b.isMethod()) {
+            MethodSymbol fa = a.asMethod();
+            MethodSymbol fb = b.asMethod();
 
             if (!isSametype(fa.getType(), fb.getType())) {
                 return false;
             }
 
-            Map<String, ParamSymbol> paramsA = fa.getParameters();
-            Map<String, ParamSymbol> paramsB = fb.getParameters();
+            Map<String, ParameterSymbol> paramsA = fa.getParameters();
+            Map<String, ParameterSymbol> paramsB = fb.getParameters();
 
             if (paramsA.size() != paramsB.size()) {
                 return false;
@@ -191,8 +224,8 @@ public class SymbolTable {
             return true;
         }
 
-        if (a.isVar() && b.isVar()) {
-            return isSametype(a.asVar().getType(), b.asVar().getType());
+        if (a.isField() && b.isField()) {
+            return isSametype(a.asField().getType(), b.asField().getType());
         }
 
         return false;
@@ -239,8 +272,8 @@ public class SymbolTable {
             return superType.isClass() && !isPrimitive(superType);
         }
 
-        if (superType.isTypeParam()) {
-            TypeParamSymbol tp = superType.asTypeParam();
+        if (superType.isTypeParameter()) {
+            TypeParameterSymbol tp = superType.asTypeParameter();
             for (Symbol bound : tp.getBounds().values()) {
                 if (isSubtype(subType, bound)) {
                     return true;
@@ -266,16 +299,16 @@ public class SymbolTable {
             return false;
         }
 
-        if (subType.isParameterizedClass()) {
-            ParameterizedClassSymbol subParam = subType.asParameterizedClass();
+        if (subType.isParameterized()) {
+            ParameterizedSymbol subParam = subType.asParameterized();
             ClassSymbol base = subParam.getBase();
 
             if (isSubtype(base, superType)) {
                 return true;
             }
 
-            if (superType.isParameterizedClass()) {
-                ParameterizedClassSymbol superParam = superType.asParameterizedClass();
+            if (superType.isParameterized()) {
+                ParameterizedSymbol superParam = superType.asParameterized();
                 if (base == superParam.getBase()) {
                     Map<String, Symbol> subArgs = subParam.getTypeArguments();
                     Map<String, Symbol> superArgs = superParam.getTypeArguments();
@@ -296,8 +329,8 @@ public class SymbolTable {
             return false;
         }
 
-        if (subType.isTypeParam()) {
-            TypeParamSymbol tp = subType.asTypeParam();
+        if (subType.isTypeParameter()) {
+            TypeParameterSymbol tp = subType.asTypeParameter();
             for (Symbol bound : tp.getBounds().values()) {
                 if (isSubtype(subType, bound)) {
                     return true;
@@ -391,11 +424,11 @@ public class SymbolTable {
             for (SuperSymbol parent : cls.getSupers().values()) {
                 result.addAll(getAllSupertypes(parent.getType()));
             }
-        } else if (sym.isParameterizedClass()) {
-            ParameterizedClassSymbol param = sym.asParameterizedClass();
+        } else if (sym.isParameterized()) {
+            ParameterizedSymbol param = sym.asParameterized();
             result.addAll(getAllSupertypes(param.getBase()));
-        } else if (sym.isTypeParam()) {
-            TypeParamSymbol tp = sym.asTypeParam();
+        } else if (sym.isTypeParameter()) {
+            TypeParameterSymbol tp = sym.asTypeParameter();
             for (Symbol bound : tp.getBounds().values()) {
                 result.addAll(getAllSupertypes(bound));
             }
@@ -455,8 +488,8 @@ public class SymbolTable {
 
     public boolean isReferenceType(Symbol sym) {
         return sym != null && (sym.isClass() ||
-                sym.isParameterizedClass() ||
-                sym.isTypeParam());
+                sym.isParameterized() ||
+                sym.isTypeParameter());
     }
 
     public ClassSymbol getAny() {
@@ -553,7 +586,7 @@ public class SymbolTable {
     }
 
     public boolean isClassType(Symbol sym) {
-        return sym != null && (sym.isClass() || sym.isParameterizedClass());
+        return sym != null && (sym.isClass() || sym.isParameterized());
     }
 
     public ClassSymbol getBaseClass(Symbol sym) {
@@ -563,8 +596,8 @@ public class SymbolTable {
         if (sym.isClass()) {
             return sym.asClass();
         }
-        if (sym.isParameterizedClass()) {
-            return sym.asParameterizedClass().getBase();
+        if (sym.isParameterized()) {
+            return sym.asParameterized().getBase();
         }
         return null;
     }

@@ -1,10 +1,10 @@
 package com.lang.symbol;
 
-public class VarSymbol extends MemberSymbol {
+public class FieldSymbol extends MemberSymbol {
 
     private Symbol type;
 
-    public VarSymbol(String name) {
+    public FieldSymbol(String name) {
         super(name);
     }
 

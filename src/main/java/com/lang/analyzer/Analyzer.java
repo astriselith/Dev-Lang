@@ -1,18 +1,11 @@
+// ./src/main/java/com/lang/analyzer/Analyzer.java
 package com.lang.analyzer;
 
 import static com.lang.analyzer.AnalyzingErrorCode.*;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import com.lang.ast.*;
 import com.lang.symbol.*;
@@ -20,1127 +13,691 @@ import com.lang.unit.CompilationUnit;
 import com.lang.util.Diagnostic;
 import com.lang.util.Positioned;
 
-public class Analyzer implements DeclVisitor<Void>, StmtVisitor<Void>, ExprVisitor<SymbolResult> {
+public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVisitor<Void> {
 
     private final SymbolTable table;
     private final CompilationUnit unit;
-    private final SymbolScope global = new SymbolScope("global");
-    private final Deque<SymbolScope> scopes = new ArrayDeque<>();
-    private final Deque<Map<String, Symbol>> substitutions = new ArrayDeque<>();
-
-    private final Set<ClassSymbol> analyzedAnnotationDefaults = new HashSet<>();
-    private final Set<TypeParamSymbol> analyzedTypeParams = new HashSet<>();
 
     private ClassSymbol currentClass;
-    private VarSymbol currentVariable;
     private CallableSymbol currentCallable;
-    private int loopDepth;
+    private SymbolScope scope;
 
     public Analyzer(SymbolTable table, CompilationUnit unit) {
         this.table = table;
         this.unit = unit;
+        this.scope = new SymbolScope("<global>");
     }
 
     public void analyze() {
-        scopes.push(global);
-        substitutions.push(new LinkedHashMap<>());
-
         for (ClassDecl declaration : unit.getClasses())
             declaration.accept(this);
-
-        substitutions.pop();
-        scopes.pop();
     }
 
-    private SymbolScope currentScope() {
-        return scopes.peek();
+    private boolean ok(Node node) {
+        return node != null && node.isComplete();
     }
 
-    private Map<String, Symbol> currentSubstitutions() {
-        return substitutions.peek();
+    private Symbol expr(Expr e) {
+        if (e == null)
+            return null;
+        return e.accept(this);
     }
 
-    private void pushScope(SymbolScope scope) {
-        scopes.push(scope);
+    private void stmt(Stmt s) {
+        if (s == null)
+            return;
+        s.accept(this);
+    }
+
+    private void block(BlockStmt blk) {
+        if (blk == null || blk.statements == null)
+            return;
+        for (Stmt s : blk.statements)
+            stmt(s);
+    }
+
+    private boolean isGhostName(Identifier id) {
+        return id == null || id.source == null || id.source.isEmpty();
+    }
+
+    private Symbol typeOf(Typed type) {
+        if (type == null)
+            return null;
+        return table.resolve(type);
+    }
+    
+    private Symbol typeValueOf(Symbol s) {
+        if (s == null)
+            return null;
+        if (s.isMethod() || s.isOperator())
+            return null;
+        return table.unwrap(s);
+    }
+
+    private boolean isCallable(Symbol s) {
+        return s != null && (s.isMethod() || s.isOperator());
+    }
+
+    private void reportCallableAsValue(Symbol raw, Positioned at) {
+        if (raw == null || at == null)
+            return;
+        if (at instanceof Node node && !ok(node))
+            return;
+        error(at, CALLEE_USED_AS_VALUE.format(raw.getName(), describe(raw)));
+    }
+
+    private String describe(Symbol s) {
+        if (s == null)
+            return "<unknown>";
+        if (s.isMethod())
+            return "function";
+        if (s.isOperator())
+            return "operator";
+        if (s.isClass())
+            return "class";
+        if (s.isParameterized())
+            return "parameterized class";
+        if (s.isTypeParameter())
+            return "type parameter";
+        if (s.isField())
+            return "variable";
+        if (s.isParameter())
+            return "parameter";
+        return "symbol";
+    }
+
+    private void pushScope(String name) {
+        this.scope = scope.child(name);
     }
 
     private void popScope() {
-        scopes.pop();
+        if (scope.getParent() != null)
+            this.scope = scope.getParent();
     }
 
-    private void pushSubstitutions(Map<String, ? extends Symbol> values) {
-        Map<String, Symbol> merged = new LinkedHashMap<>(currentSubstitutions());
-        if (values != null)
-            merged.putAll(values);
-        substitutions.push(merged);
-    }
-
-    private void popSubstitutions() {
-        substitutions.pop();
-    }
-
-    private void error(Positioned node, String message) {
-        unit.addDiagnostic(TAG, Diagnostic.error(
-                node != null ? node.getPosition() : null, message));
-    }
-
-    private void warn(Positioned node, String message) {
-        unit.addDiagnostic(TAG, Diagnostic.warning(
-                node != null ? node.getPosition() : null, message));
-    }
-
-    private Symbol resolveType(Typed type, Map<String, Symbol> localSubstitutions) {
-        Map<String, Symbol> active = new LinkedHashMap<>();
-        if (!substitutions.isEmpty())
-            active.putAll(currentSubstitutions());
-        if (localSubstitutions != null)
-            active.putAll(localSubstitutions);
-        return table.resolve(type, active,
-                unresolved -> error(unresolved, UNRESOLVED_TYPE.format(unresolved.getName())));
-    }
-
-    private Symbol substitute(Symbol type, Map<String, Symbol> replacements) {
-        if (type == null || replacements == null || replacements.isEmpty())
-            return type;
-        if (type.isTypeParam())
-            return replacements.getOrDefault(type.getName(), type);
-        if (type.isParameterizedClass()) {
-            ParameterizedClassSymbol parameterized = type.asParameterizedClass();
-            Map<String, Symbol> arguments = new LinkedHashMap<>();
-            parameterized.getTypeArguments()
-                    .forEach((name, value) -> arguments.put(name, substitute(value, replacements)));
-            return new ParameterizedClassSymbol(parameterized.getBase(), arguments);
-        }
-        return type;
-    }
-
-    private Map<String, Symbol> substitutionsOf(Symbol type) {
-        if (type != null && type.isParameterizedClass())
-            return new LinkedHashMap<>(type.asParameterizedClass().getTypeArguments());
-        return Collections.emptyMap();
-    }
-
-    private Symbol effectiveType(Symbol symbol) {
-        return table.unwrap(symbol);
-    }
-
-    private boolean isAssignmentCompatible(Symbol targetType, Expr value, Symbol valueType) {
-        return table.isAssignable(valueType, targetType)
-                || isImplicitConstructorCompatible(targetType, value, valueType);
-    }
-
-    private boolean isImplicitConstructorCompatible(Symbol targetType, Expr value, Symbol valueType) {
-        if (!(value instanceof LiteralExpr) || targetType == null || valueType == null
-                || !targetType.isClass())
-            return false;
-        Map<String, ParamSymbol> parameters = targetType.asClass().getParameters();
-        if (parameters.size() != 1)
-            return false;
-        Symbol parameterType = parameters.values().iterator().next().getType();
-        return parameterType != null && table.isAssignable(valueType, parameterType);
-    }
-
-    private MemberSymbol currentMember() {
-        if (currentVariable != null)
-            return currentVariable;
-        if (currentCallable != null)
-            return currentCallable;
-        return currentClass;
-    }
-
-    private boolean isStaticContext() {
-        MemberSymbol member = currentMember();
-        if (member == null || member == currentClass)
-            return true;
-        return member.hasModifier(Modifier.STATIC);
-    }
-
-    private void checkModifiers(Decl decl, List<Modifier> modifiers) {
-        if (modifiers == null || modifiers.isEmpty())
+    private void declareLocal(String name, Symbol symbol) {
+        if (name == null || name.isEmpty() || symbol == null)
             return;
-
-        int seen = 0;
-        for (Modifier m : modifiers) {
-            if ((seen & m.type) != 0) {
-                error(m, DUPLICATE_MODIFIER.format(m.toString()));
-                continue;
-            }
-            if ((m.type & Modifier.VISIBILITY) != 0
-                    && (seen & Modifier.VISIBILITY) != 0) {
-                error(m, CONFLICTING_MODIFIERS.format("public/private"));
-                continue;
-            }
-            seen |= m.type;
-        }
-
-        if (decl instanceof ClassDecl) {
-            if (Modifier.isPrivate(seen))
-                error(decl, INVALID_MODIFIER_IN_CONTEXT.format("private"));
-            if (Modifier.isStatic(seen))
-                error(decl, INVALID_MODIFIER_IN_CONTEXT.format("static"));
-        } else if (decl instanceof OperatorDecl) {
-            if (Modifier.isFinal(seen))
-                error(decl, INVALID_MODIFIER_IN_CONTEXT.format("final"));
-        }
+        scope.putLocal(name, symbol);
     }
 
-    private boolean isAccessible(Symbol target) {
-        if (target == null)
-            return true;
-
-        if (target instanceof MemberSymbol member) {
-            if (!member.hasModifier(Modifier.PRIVATE))
-                return true;
-            return currentClass != null && member.getDeclaringClass() == currentClass;
-        }
-        if (target instanceof ClassSymbol clazz) {
-            if (!clazz.hasModifier(Modifier.PRIVATE))
-                return true;
-            return currentClass != null && clazz == currentClass;
-        }
-        return true;
-    }
-
-    private boolean isThisReceiver(Expr object) {
-        return object instanceof RefExpr ref
-                && ref.name != null && "this".equals(ref.name.source);
-    }
-
-    private MemberSymbol currentMemberOwner() {
-        return currentMember();
-    }
-
-    private boolean isPlaceholder(Expr expression) {
-        return expression instanceof RefExpr ref
-                && ref.name != null && "_".equals(ref.name.source);
-    }
-
-    private void analyzeAnnotationParameterDefaults(ClassSymbol baseClass,
-            Map<String, Symbol> typeArguments) {
-        if (!analyzedAnnotationDefaults.add(baseClass))
+    private void error(Positioned p, String message) {
+        if (p == null)
             return;
-        for (ParamSymbol parameter : baseClass.getParameters().values()) {
-            if (!parameter.hasInit())
-                continue;
-            Symbol expected = substitute(parameter.getType(), typeArguments);
-            SymbolResult result = parameter.getInit().accept(this);
-            Symbol actual = result != null ? result.getType() : null;
-            if (expected != null && actual != null && !table.isAssignable(actual, expected))
-                error(parameter.getInit(), INVALID_ANNOTATION_ARGUMENT_TYPE.format(
-                        baseClass.getName(), parameter.getName(),
-                        getTypeName(expected), getTypeName(actual)));
-        }
+        if (p instanceof Node node && !ok(node))
+            return;
+        unit.addDiagnostic(TAG, Diagnostic.error(p.getPosition(), message));
     }
 
-    private void checkAnnotationApplicability(AnnoDecl declaration,
-            ClassSymbol annotationClass, MemberSymbol owner) {
-    }
-
-    @Override
-    public Void visitAnnoDecl(AnnoDecl declaration) {
-        if (declaration == null || declaration.type == null)
-            return null;
-
-        AnnoSymbol annotation = declaration.symbol != null
-                ? declaration.symbol.asAnno()
-                : null;
-
-        if (annotation == null) {
-            if (declaration.arguments != null)
-                declaration.arguments.forEach(arg -> arg.accept(this));
-            return null;
-        }
-
-        Symbol targetType = annotation.getType();
-        if (targetType == null) {
-            if (declaration.arguments != null)
-                declaration.arguments.forEach(arg -> arg.accept(this));
-            return null;
-        }
-
-        ClassSymbol baseClass = table.getBaseClass(targetType);
-        Map<String, Symbol> typeArguments;
-        if (targetType.isParameterizedClass()) {
-            typeArguments = new LinkedHashMap<>(
-                    targetType.asParameterizedClass().getTypeArguments());
-        } else {
-            typeArguments = Collections.emptyMap();
-        }
-
-        if (!table.isSubtype(targetType, table.getAnnotation())) {
-            String superName = "<none>";
-            if (baseClass != null && !baseClass.getBaseSupers().isEmpty())
-                superName = getTypeName(baseClass.getBaseSupers().get(0));
-            String baseName = baseClass != null
-                    ? baseClass.getName()
-                    : getTypeName(targetType);
-            error(declaration, INVALID_ANNOTATION_BASE.format(baseName, superName));
-            if (declaration.arguments != null)
-                declaration.arguments.forEach(arg -> arg.accept(this));
-            return null;
-        }
-
-        if (baseClass == null) {
-            error(declaration, INVALID_ANNOTATION_TYPE.format(annotation.getName()));
-            if (declaration.arguments != null)
-                declaration.arguments.forEach(arg -> arg.accept(this));
-            return null;
-        }
-
-        analyzeAnnotationParameterDefaults(baseClass, typeArguments);
-
-        MemberSymbol owner = currentMemberOwner();
-        if (owner != null)
-            checkAnnotationApplicability(declaration, baseClass, owner);
-
-        List<ParamSymbol> parameters = new ArrayList<>(baseClass.getParameters().values());
-        List<Expr> arguments = declaration.arguments != null
-                ? declaration.arguments
-                : List.of();
-
-        if (arguments.size() != parameters.size()) {
-            error(declaration, INVALID_ANNOTATION_ARGUMENT_COUNT.format(
-                    baseClass.getName(), parameters.size(), arguments.size()));
-            for (Expr argument : arguments)
-                argument.accept(this);
-            return null;
-        }
-
-        for (int i = 0; i < arguments.size(); i++) {
-            Expr argument = arguments.get(i);
-            ParamSymbol parameter = parameters.get(i);
-            Symbol parameterType = substitute(parameter.getType(), typeArguments);
-
-            if (isPlaceholder(argument)) {
-                if (!parameter.hasInit())
-                    error(argument, ANNOTATION_REQUIRES_ARGUMENT.format(
-                            baseClass.getName(), parameter.getName()));
-                continue;
-            }
-
-            SymbolResult result = argument.accept(this);
-            Symbol argumentType = result != null ? result.getType() : null;
-            if (argumentType != null && parameterType != null
-                    && !table.isAssignable(argumentType, parameterType))
-                error(argument, INVALID_ANNOTATION_ARGUMENT_TYPE.format(
-                        baseClass.getName(), i + 1,
-                        getTypeName(parameterType), getTypeName(argumentType)));
-        }
-        return null;
-    }
-
-    @Override
-    public Void visitTypeParamDecl(TypeParamDecl declaration) {
-        TypeParamSymbol parameter = declaration.symbol != null
-                ? declaration.symbol.asTypeParam()
-                : null;
-        if (parameter == null)
-            return null;
-
-        if (!analyzedTypeParams.add(parameter))
-            return null;
-
-        for (Symbol bound : parameter.getBounds().values()) {
-            if (bound == null)
-                continue;
-            if (bound.isClass() || bound.isParameterizedClass())
-                continue;
-            error(declaration, INVALID_TYPE_PARAMETER_BOUND.format(
-                    getTypeName(bound), parameter.getName()));
-        }
-        return null;
-    }
+    // ---------------------------------------------------------------------
+    // Declarações
+    // ---------------------------------------------------------------------
 
     @Override
     public Void visitClassDecl(ClassDecl declaration) {
-        ClassSymbol symbol = table.getClass(declaration.name.source);
+        if (declaration == null)
+            return null;
+        ClassSymbol symbol = declaration.symbol != null
+                ? declaration.symbol.asClass()
+                : null;
         if (symbol == null || symbol.node != declaration)
             return null;
 
-        checkModifiers(declaration, declaration.modifiers);
+        ClassSymbol previousClass = currentClass;
+        CallableSymbol previousCallable = currentCallable;
+        SymbolScope previousScope = scope;
 
-        declaration.symbol = symbol;
         currentClass = symbol;
-
-        SymbolScope classScope = currentScope().child(symbol.getName());
-        classScope.putLocal("this", symbol);
-        for (TypeParamSymbol parameter : symbol.getTypeParameters().values())
-            classScope.putLocal(parameter.getName(), parameter);
-        for (ParamSymbol parameter : symbol.getParameters().values())
-            classScope.putLocal(parameter.getName(), parameter);
-
-        Map<String, Symbol> classSubstitutions = new LinkedHashMap<>();
-        classSubstitutions.putAll(symbol.getTypeParameters());
-        classSubstitutions.put("Self", symbol);
-        pushScope(classScope);
-        pushSubstitutions(classSubstitutions);
-
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(annotation -> annotation.accept(this));
-        if (declaration.typeParameters != null)
-            declaration.typeParameters.forEach(parameter -> parameter.accept(this));
-        if (declaration.parameters != null)
-            declaration.parameters.forEach(parameter -> parameter.accept(this));
-        if (declaration.supers != null)
-            declaration.supers.forEach(superDecl -> superDecl.accept(this));
-        if (declaration.members != null)
-            declaration.members.forEach(member -> member.accept(this));
-
-        popSubstitutions();
-        popScope();
-        currentClass = null;
-        return null;
-    }
-
-    @Override
-    public Void visitFunDecl(FunDecl declaration) {
-        FunSymbol function = currentClass != null
-                ? currentClass.getDeclaredFun(declaration.name.source)
-                : null;
-        if (function == null || function.node != declaration)
-            return null;
-        analyzeCallable(declaration, function);
-        return null;
-    }
-
-    @Override
-    public Void visitOperatorDecl(OperatorDecl declaration) {
-        OperatorSymbol operator = currentClass != null
-                ? currentClass.getDeclaredOperator(OperatorSymbol.signatureKey(
-                        declaration.kind, declaration.operator))
-                : null;
-        if (operator == null || operator.node != declaration)
-            return null;
-        analyzeCallable(declaration, operator);
-        return null;
-    }
-
-    private void analyzeCallable(CallableDecl declaration, CallableSymbol symbol) {
-        checkModifiers(declaration, declaration.modifiers);
-
-        BlockStmt body = null;
-        if (declaration instanceof FunDecl fun) {
-            if (fun.body == null)
-                warn(declaration, FUNCTION_WITHOUT_BODY.format(symbol.getName()));
-            body = fun.body;
-        } else if (declaration instanceof OperatorDecl op) {
-            if (op.body == null)
-                warn(declaration, OPERATOR_WITHOUT_BODY.format(op.operator.lexeme));
-            body = op.body;
-        }
-
-        declaration.symbol = symbol;
-        currentCallable = symbol;
-
-        SymbolScope callableScope = currentScope().child(symbol.getName());
-        for (TypeParamSymbol parameter : symbol.getTypeParameters().values())
-            callableScope.putLocal(parameter.getName(), parameter);
-        for (ParamSymbol parameter : symbol.getParameters().values())
-            callableScope.putLocal(parameter.getName(), parameter);
-        pushScope(callableScope);
-        pushSubstitutions(symbol.getTypeParameters());
-
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(annotation -> annotation.accept(this));
-        if (declaration.typeParameters != null)
-            declaration.typeParameters.forEach(parameter -> parameter.accept(this));
-        if (declaration.parameters != null)
-            declaration.parameters.forEach(parameter -> parameter.accept(this));
-
-        if (declaration instanceof OperatorDecl operatorDecl)
-            checkOperatorReceiver(operatorDecl);
-
-        if (body != null)
-            body.accept(this);
-
-        popSubstitutions();
-        popScope();
         currentCallable = null;
-    }
+        scope = new SymbolScope("<class " + symbol.getName() + ">");
 
-    private void checkOperatorReceiver(OperatorDecl declaration) {
-        if (currentClass == null || declaration.parameters == null
-                || declaration.parameters.isEmpty())
-            return;
-        ParamDecl first = declaration.parameters.get(0);
-        if (first.symbol instanceof ParamSymbol parameter) {
-            Symbol operandType = parameter.getType();
-            if (operandType != null) {
-                ClassSymbol operandBase = table.getBaseClass(operandType);
-                if (operandBase != currentClass)
-                    error(first, INVALID_OPERATOR_RECEIVER_TYPE.format(
-                            declaration.operator.lexeme,
-                            currentClass.getName(),
-                            getTypeName(operandType)));
-            }
-        }
-    }
+        if (declaration.typeParameters != null)
+            declaration.typeParameters.forEach(this::visitTypeParameterDecl);
+        if (declaration.parameters != null)
+            declaration.parameters.forEach(this::visitParameterDecl);
+        if (declaration.supers != null)
+            declaration.supers.forEach(this::visitSuperDecl);
 
-    @Override
-    public Void visitVarDecl(VarDecl declaration) {
-        VarSymbol variable = currentClass != null
-                ? currentClass.getDeclaredVar(declaration.name.source)
-                : null;
-        if (variable == null || variable.node != declaration)
-            return null;
+        if (declaration.members != null)
+            declaration.members.forEach(m -> {
+                if (m != null)
+                    m.accept(this);
+            });
 
-        checkModifiers(declaration, declaration.modifiers);
-
-        if (variable.hasModifier(Modifier.FINAL) && declaration.value == null)
-            error(declaration, FINAL_WITHOUT_INIT.format(variable.getName()));
-
-        declaration.symbol = variable;
-        currentVariable = variable;
-
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(annotation -> annotation.accept(this));
-
-        if (declaration.value != null) {
-            SymbolResult value = declaration.value.accept(this);
-            Symbol valueType = value != null ? value.getType() : null;
-            if (valueType != null && variable.getType() != null
-                    && !isAssignmentCompatible(variable.getType(), declaration.value, valueType))
-                error(declaration.value, INVALID_ASSIGNMENT.format(
-                        getTypeName(valueType), getTypeName(variable.getType())));
-        }
-        currentVariable = null;
+        currentClass = previousClass;
+        currentCallable = previousCallable;
+        scope = previousScope;
         return null;
     }
 
     @Override
-    public Void visitParamDecl(ParamDecl declaration) {
-        Symbol symbol = declaration.symbol;
-        if (symbol == null) {
-            if (currentCallable != null)
-                symbol = currentCallable.getParameter(declaration.name.source);
-            else if (currentClass != null)
-                symbol = currentClass.getParameter(declaration.name.source);
-        }
-        if (symbol == null)
+    public Void visitTypeParameterDecl(TypeParameterDecl declaration) {
+        if (declaration == null || declaration.symbol == null)
             return null;
-        declaration.symbol = symbol;
-
-        ParamSymbol parameter = symbol.asParam();
-        if (parameter != null && parameter.hasInit()) {
-            SymbolResult result = parameter.getInit().accept(this);
-            Symbol valueType = result != null ? result.getType() : null;
-            if (valueType != null && parameter.getType() != null
-                    && !isAssignmentCompatible(parameter.getType(), parameter.getInit(), valueType))
-                error(parameter.getInit(), INVALID_ASSIGNMENT.format(
-                        getTypeName(valueType), getTypeName(parameter.getType())));
+        TypeParameterSymbol tp = declaration.symbol.asTypeParameter();
+        if (tp == null)
+            return null;
+        for (Symbol bound : tp.getBounds().values()) {
+            if (bound == null && ok(declaration))
+                error(declaration, UNRESOLVED_BOUND.format(tp.getName()));
         }
         return null;
     }
 
     @Override
     public Void visitSuperDecl(SuperDecl declaration) {
-        if (currentClass != null) {
-            declaration.symbol = currentClass.getSuper(declaration.type.getName());
-            Symbol superType = declaration.symbol instanceof SuperSymbol s ? s.getType() : null;
-            if (superType instanceof ClassSymbol c && c.hasModifier(Modifier.FINAL))
-                error(declaration, FINAL_SUPER.format(c.getName()));
-            if (declaration.arguments != null)
-                declaration.arguments.forEach(argument -> argument.accept(this));
+        if (declaration == null || declaration.symbol == null)
+            return null;
+        SuperSymbol sup = declaration.symbol.asSuper();
+        if (sup == null)
+            return null;
+        Symbol type = sup.getType();
+        if (type == null && ok(declaration))
+            error(declaration, UNRESOLVED_SUPER.format(sup.getName()));
+        return null;
+    }
+
+    @Override
+    public Void visitFieldDecl(FieldDecl declaration) {
+        if (declaration == null || declaration.symbol == null)
+            return null;
+        FieldSymbol var = declaration.symbol.asField();
+        if (var == null || var.node != declaration)
+            return null;
+
+        Symbol declaredType = var.getType();
+        Symbol inferredType = null;
+
+        if (declaration.value != null) {
+            Symbol raw = expr(declaration.value);
+            if (isCallable(raw)) {
+                reportCallableAsValue(raw, declaration.value);
+                return null;
+            }
+            inferredType = typeValueOf(raw);
+            if (inferredType != null && declaredType != null
+                    && !table.isAssignable(inferredType, declaredType) && ok(declaration.value)) {
+                error(declaration.value, INCOMPATIBLE_VARIABLE_INITIALIZER.format(
+                        var.getName(),
+                        typeName(inferredType),
+                        typeName(declaredType)));
+            }
+        }
+
+        Symbol effectiveType = declaredType != null ? declaredType : inferredType;
+        if (effectiveType == null && ok(declaration)) {
+            error(declaration, UNRESOLVED_VARIABLE_TYPE.format(var.getName()));
         }
         return null;
     }
 
     @Override
-    public Void visitLetStmt(LetStmt statement) {
-        if (statement.name == null)
+    public Void visitMethodDecl(MethodDecl declaration) {
+        if (declaration == null || declaration.symbol == null)
             return null;
-        if (currentScope().hasLocal(statement.name.source)) {
-            error(statement, REDEFINED_VARIABLE.format(statement.name.source));
+        MethodSymbol fun = declaration.symbol.asMethod();
+        if (fun == null || fun.node != declaration)
             return null;
-        }
-
-        Symbol declaredType = statement.type != null
-                ? resolveType(statement.type, Map.of())
-                : null;
-        SymbolResult value = statement.value != null ? statement.value.accept(this) : null;
-        Symbol valueType = value != null ? value.getType() : null;
-        if (declaredType != null && valueType != null
-                && !isAssignmentCompatible(declaredType, statement.value, valueType))
-            error(statement.value, INVALID_ASSIGNMENT.format(
-                    getTypeName(valueType), getTypeName(declaredType)));
-
-        Symbol type = declaredType != null ? declaredType : valueType;
-        if (type == null) {
-            error(statement, UNIREFERED_LOCAL.format(statement.name.source));
-            return null;
-        }
-
-        VarSymbol variable = new VarSymbol(statement.name.source);
-        variable.node = statement;
-        variable.setType(type);
-        statement.symbol = variable;
-        currentScope().putLocal(variable.getName(), variable);
+        analyzeCallable(declaration, fun);
         return null;
     }
 
     @Override
-    public Void visitBlockStmt(BlockStmt statement) {
-        pushScope(currentScope().child("block"));
-        if (statement.statements != null)
-            statement.statements.forEach(child -> child.accept(this));
+    public Void visitOperatorDecl(OperatorDecl declaration) {
+        if (declaration == null || declaration.symbol == null)
+            return null;
+        OperatorSymbol op = declaration.symbol.asOperator();
+        if (op == null || op.node != declaration)
+            return null;
+        analyzeCallable(declaration, op);
+        return null;
+    }
+
+    private void analyzeCallable(CallableDecl declaration, CallableSymbol symbol) {
+        CallableSymbol previousCallable = currentCallable;
+        SymbolScope previousScope = scope;
+
+        currentCallable = symbol;
+        scope = new SymbolScope("<callable " + symbol.getName() + ">");
+
+        if (currentClass != null && !symbol.hasModifier(Modifier.STATIC)) {
+            declareLocal("this", currentClass);
+        }
+
+        if (declaration.typeParameters != null)
+            declaration.typeParameters.forEach(this::visitTypeParameterDecl);
+
+        if (declaration.parameters != null)
+            declaration.parameters.forEach(this::visitParameterDecl);
+
+        if (declaration.type != null) {
+            Symbol returnType = typeOf(declaration.type);
+            if (returnType == null && ok(declaration)) {
+                error(declaration.type, UNRESOLVED_VARIABLE_TYPE.format(symbol.getName()));
+            }
+        }
+
+        if (declaration instanceof MethodDecl funDecl && funDecl.body != null)
+            block(funDecl.body);
+        else if (declaration instanceof OperatorDecl opDecl && opDecl.body != null)
+            block(opDecl.body);
+
+        currentCallable = previousCallable;
+        scope = previousScope;
+    }
+
+    @Override
+    public Void visitParameterDecl(ParameterDecl declaration) {
+        if (declaration == null || declaration.symbol == null)
+            return null;
+        ParameterSymbol param = declaration.symbol.asParameter();
+        if (param == null)
+            return null;
+
+        if (declaration.type != null) {
+            Symbol t = typeOf(declaration.type);
+            if (t == null && ok(declaration.type)) {
+                error(declaration.type, UNRESOLVED_PARAMETER_TYPE.format(param.getName()));
+            }
+        }
+
+        if (declaration.init != null) {
+            Symbol raw = expr(declaration.init);
+            if (isCallable(raw)) {
+                reportCallableAsValue(raw, declaration.init);
+                return null;
+            }
+            Symbol initType = typeValueOf(raw);
+            Symbol declaredType = param.getType();
+            if (initType != null && declaredType != null
+                    && !table.isAssignable(initType, declaredType) && ok(declaration.init)) {
+                error(declaration.init, INCOMPATIBLE_PARAMETER_INITIALIZER.format(
+                        param.getName(),
+                        typeName(initType),
+                        typeName(declaredType)));
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Statements
+    // ---------------------------------------------------------------------
+
+    @Override
+    public Void visitBlockStmt(BlockStmt blk) {
+        if (blk == null)
+            return null;
+        pushScope("<block>");
+        blk.scope = scope;
+        block(blk);
         popScope();
         return null;
     }
 
     @Override
-    public Void visitIfStmt(IfStmt statement) {
-        checkCondition(statement.condition);
-        if (statement.thenBranch != null)
-            statement.thenBranch.accept(this);
-        if (statement.elseBranch != null)
-            statement.elseBranch.accept(this);
-        return null;
-    }
-
-    @Override
-    public Void visitWhileStmt(WhileStmt statement) {
-        checkCondition(statement.condition);
-        loopDepth++;
-        if (statement.body != null)
-            statement.body.accept(this);
-        loopDepth--;
-        return null;
-    }
-
-    private void checkCondition(Expr condition) {
-        if (condition == null)
-            return;
-        SymbolResult result = condition.accept(this);
-        Symbol type = result != null ? result.getType() : null;
-        if (type != null && !table.isBool(type))
-            error(condition, EXPECTED_TYPE.format(getTypeName(table.getBool()), getTypeName(type)));
-    }
-
-    @Override
-    public Void visitReturnStmt(ReturnStmt statement) {
-        if (currentCallable == null) {
-            error(statement, INVALID_FUNCTION_RETURN_OUTSIDE.format());
+    public Void visitExprStmt(ExprStmt s) {
+        if (s == null || s.expression == null)
             return null;
+
+        Symbol result = expr(s.expression);
+
+        // `fun;` ou `this.fun;` sem chamada — resultado é callee puro.
+        if (isCallable(result) && ok(s)) {
+            reportCallableAsValue(result, s.expression);
         }
-        Symbol returnType = currentCallable.getType();
-        if (statement.value == null) {
-            if (returnType != null && !table.isVoid(returnType))
-                error(statement, INVALID_FUNCTION_MISSING_RETURN.format(
-                        currentCallable.getName(), getTypeName(returnType)));
+        return null;
+    }
+
+    @Override
+    public Void visitLetStmt(LetStmt s) {
+        if (s == null)
             return null;
+
+        s.scope = scope;
+
+        Symbol declaredType = s.type != null ? typeOf(s.type) : null;
+        if (s.type != null && declaredType == null && ok(s.type)) {
+            error(s.type, UNRESOLVED_VARIABLE_TYPE.format(s.name.source));
         }
 
-        SymbolResult result = statement.value.accept(this);
-        Symbol valueType = result != null ? result.getType() : null;
-        if (valueType != null && returnType != null
-                && !table.isAssignable(valueType, returnType))
-            error(statement.value, INVALID_FUNCTION_RETURN_TYPE.format(
-                    currentCallable.getName(), getTypeName(returnType), getTypeName(valueType)));
-        return null;
-    }
-
-    @Override
-    public Void visitBreakStmt(BreakStmt statement) {
-        if (loopDepth == 0)
-            error(statement, BREAK_OUTSIDE_LOOP.format());
-        return null;
-    }
-
-    @Override
-    public Void visitContinueStmt(ContinueStmt statement) {
-        if (loopDepth == 0)
-            error(statement, CONTINUE_OUTSIDE_LOOP.format());
-        return null;
-    }
-
-    @Override
-    public Void visitExprStmt(ExprStmt statement) {
-        if (statement.expression != null)
-            statement.expression.accept(this);
-        return null;
-    }
-
-    @Override
-    public SymbolResult visitLiteralExpr(LiteralExpr expression) {
-        ClassSymbol type = switch (expression.type) {
-            case LiteralExpr.NULL -> table.getNull();
-            case LiteralExpr.BOOL -> table.getBool();
-            case LiteralExpr.INT -> table.getInt();
-            case LiteralExpr.FLOAT -> table.getFloat();
-            case LiteralExpr.STRING -> table.getString();
-            default -> null;
-        };
-        if (type == null)
-            error(expression, UNRESOLVED_TYPE.format(expression.getTypeName()));
-        expression.symbol = type;
-        return type != null ? SymbolResult.of(type, type) : null;
-    }
-
-    @Override
-    public SymbolResult visitRefExpr(RefExpr expression) {
-        if (expression.name == null)
-            return null;
-        String name = expression.name.source;
-        Symbol symbol = currentScope().resolve(name);
-
-        if (symbol == null && currentClass != null) {
-            symbol = currentClass.getTypeParameter(name);
-            if (symbol == null)
-                symbol = currentClass.getParameter(name);
-            if (symbol == null)
-                symbol = currentClass.getMember(name);
+        Symbol inferredType = null;
+        if (s.value != null) {
+            Symbol raw = expr(s.value);
+            if (isCallable(raw)) {
+                reportCallableAsValue(raw, s.value);
+                return null;
+            }
+            inferredType = typeValueOf(raw);
+            if (inferredType != null && declaredType != null
+                    && !table.isAssignable(inferredType, declaredType) && ok(s.value)) {
+                error(s.value, INCOMPATIBLE_VARIABLE_INITIALIZER.format(
+                        s.name.source,
+                        typeName(inferredType),
+                        typeName(declaredType)));
+            }
         }
+
+        Symbol effectiveType = declaredType != null ? declaredType : inferredType;
+        if (effectiveType == null)
+            effectiveType = table.getAny();
+
+        FieldSymbol local = new FieldSymbol(s.name.source);
+        local.node = s;
+        local.setType(effectiveType);
+        if (currentClass != null)
+            local.setDeclaringClass(currentClass);
+
+        declareLocal(s.name.source, local);
+        s.symbol = local;
+        return null;
+    }
+
+    @Override
+    public Void visitIfStmt(IfStmt s) {
+        if (s == null)
+            return null;
+
+        Symbol condType = s.condition != null ? expr(s.condition) : null;
+        if (condType != null && !table.isBool(condType) && !table.isAny(condType) && ok(s.condition)) {
+            error(s.condition, CONDITION_MUST_BE_BOOL.format(typeName(condType)));
+        }
+
+        if (s.thenBranch != null)
+            stmt(s.thenBranch);
+        if (s.elseBranch != null)
+            stmt(s.elseBranch);
+        return null;
+    }
+
+    @Override
+    public Void visitWhileStmt(WhileStmt s) {
+        if (s == null)
+            return null;
+
+        Symbol condType = s.condition != null ? expr(s.condition) : null;
+        if (condType != null && !table.isBool(condType) && !table.isAny(condType) && ok(s.condition)) {
+            error(s.condition, CONDITION_MUST_BE_BOOL.format(typeName(condType)));
+        }
+
+        if (s.body != null)
+            stmt(s.body);
+        return null;
+    }
+
+    @Override
+    public Void visitBreakStmt(BreakStmt s) {
+        return null;
+    }
+
+    @Override
+    public Void visitContinueStmt(ContinueStmt s) {
+        return null;
+    }
+
+    @Override
+    public Void visitReturnStmt(ReturnStmt s) {
+        if (s == null)
+            return null;
+
+        Symbol expected = currentCallable != null ? currentCallable.getType() : null;
+
+        if (s.value == null) {
+            if (expected != null && !table.isVoid(expected) && !table.isAny(expected) && ok(s)) {
+                error(s, RETURN_TYPE_MISMATCH.format("Void", typeName(expected)));
+            }
+            return null;
+        }
+
+        Symbol raw = expr(s.value);
+        if (isCallable(raw)) {
+            reportCallableAsValue(raw, s.value);
+            return null;
+        }
+
+        Symbol actual = typeValueOf(raw);
+        if (actual == null)
+            return null;
+
+        if (expected != null && !table.isAssignable(actual, expected) && ok(s.value)) {
+            error(s.value, RETURN_TYPE_MISMATCH.format(typeName(actual), typeName(expected)));
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Expressões
+    // ---------------------------------------------------------------------
+
+    @Override
+    public Symbol visitLiteralExpr(LiteralExpr expr) {
+        if (expr == null || expr.value == null)
+            return null;
+        String typeName = expr.getTypeName();
+        if (typeName == null)
+            return table.getAny();
+
+        Symbol sym = table.getClass(typeName);
+        expr.symbol = sym;
+        return sym;
+    }
+
+    @Override
+    public Symbol visitRefExpr(RefExpr expr) {
+        if (expr == null)
+            return null;
+
+        expr.scope = scope;
+
+        if (isGhostName(expr.name))
+            return null;
+
+        Symbol symbol = scope.resolve(expr.name.source);
+
+        if (symbol == null && currentClass != null)
+            symbol = currentClass.getParameter(expr.name.source);
+        if (symbol == null && currentClass != null)
+            symbol = currentClass.getMember(expr.name.source);
+        if (symbol == null && currentClass != null)
+            symbol = currentClass.getTypeParameter(expr.name.source);
+        if (symbol == null && currentCallable != null)
+            symbol = currentCallable.getParameter(expr.name.source);
+        if (symbol == null && currentCallable != null)
+            symbol = currentCallable.getTypeParameter(expr.name.source);
         if (symbol == null)
-            symbol = table.getClass(name);
+            symbol = table.getClass(expr.name.source);
+
         if (symbol == null) {
-            error(expression, UNDEFINED_VARIABLE.format(name));
-            return null;
-        }
-        if (!isAccessible(symbol)) {
-            error(expression, INACCESSIBLE_MEMBER.format(name));
+            if (ok(expr)) {
+                error(expr, UNRESOLVED_SYMBOL.format(expr.name.source));
+            }
             return null;
         }
 
-        if (symbol instanceof MemberSymbol member
-                && currentClass != null
-                && member.getDeclaringClass() == currentClass) {
-            boolean memberIsStatic = member.hasModifier(Modifier.STATIC);
-            if (!memberIsStatic && isStaticContext())
-                error(expression, INSTANCE_ACCESS_ON_STATIC.format(member.getName()));
-        }
-
-        expression.symbol = symbol;
-        Symbol type = effectiveType(symbol);
-        Map<String, Symbol> receiverSubstitutions = substitutionsOf(type);
-        return SymbolResult.of(symbol, type, receiverSubstitutions);
+        expr.symbol = symbol;
+        return symbol;
     }
 
     @Override
-    public SymbolResult visitMemberExpr(MemberExpr expression) {
-        SymbolResult objectResult = expression.object != null
-                ? expression.object.accept(this)
-                : null;
-        Symbol objectType = objectResult != null ? objectResult.getType() : null;
-        if (objectType == null || expression.name == null)
+    public Symbol visitParenthesizedExpr(ParenthesizedExpr expr) {
+        if (expr == null || expr.inner == null)
+            return null;
+        Symbol innerType = expr(expr.inner);
+        expr.symbol = innerType;
+        return innerType;
+    }
+
+    @Override
+    public Symbol visitMemberExpr(MemberExpr expr) {
+        if (expr == null || expr.object == null)
             return null;
 
-        ClassSymbol owner = table.getBaseClass(objectType);
-        MemberSymbol member = owner != null ? owner.getMember(expression.name.source) : null;
-        if (member == null && objectType.isTypeParam()) {
-            TypeParamSymbol typeParameter = objectType.asTypeParam();
-            member = typeParameter.getFun(expression.name.source);
-            if (member == null)
-                member = typeParameter.getVar(expression.name.source);
+        Symbol objectSymbol = expr(expr.object);
+        if (objectSymbol == null)
+            return null;
+
+        Symbol objectType = typeValueOf(objectSymbol);
+        ClassSymbol base = table.getBaseClass(objectType);
+
+        if (base == null) {
+            if (ok(expr) && !isGhostName(expr.name)) {
+                error(expr, MEMBER_ACCESS_ON_NON_CLASS.format(typeName(objectType)));
+            }
+            return null;
         }
+
+        if (!ok(expr) || isGhostName(expr.name)) {
+            expr.symbol = base;
+            return base;
+        }
+
+        MemberSymbol member = base.getMember(expr.name.source);
         if (member == null) {
-            error(expression, UNRESOLVED_MEMBER.format(
-                    expression.name.source, getTypeName(objectType)));
-            return null;
-        }
-        if (!isAccessible(member)) {
-            error(expression, INACCESSIBLE_MEMBER.format(member.getName()));
+            error(expr, UNRESOLVED_MEMBER.format(expr.name.source, base.getName()));
             return null;
         }
 
-        boolean memberIsStatic = member.hasModifier(Modifier.STATIC);
-        boolean receiverIsClass = objectResult.getRaw() instanceof ClassSymbol
-                && !isThisReceiver(expression.object);
-        boolean receiverIsThis = isThisReceiver(expression.object);
-
-        if (memberIsStatic && !receiverIsClass && !receiverIsThis)
-            error(expression, STATIC_ACCESS_ON_INSTANCE.format(member.getName()));
-        if (!memberIsStatic && receiverIsClass)
-            error(expression, INSTANCE_ACCESS_ON_CLASS.format(member.getName()));
-        if (receiverIsThis && !memberIsStatic && isStaticContext())
-            error(expression, INSTANCE_ACCESS_ON_STATIC.format(member.getName()));
-
-        expression.symbol = member;
-        Map<String, Symbol> memberSubstitutions = substitutionsOf(objectType);
-        Symbol type = substitute(table.unwrap(member), memberSubstitutions);
-        return SymbolResult.of(member, type, memberSubstitutions);
+        expr.symbol = member;
+        return member;
     }
 
     @Override
-    public SymbolResult visitCallExpr(CallExpr expression) {
-        SymbolResult calleeResult = expression.callee != null
-                ? expression.callee.accept(this)
-                : null;
-        if (calleeResult == null || calleeResult.getRaw() == null)
+    public Symbol visitCallExpr(CallExpr expr) {
+        if (expr == null || expr.callee == null)
             return null;
 
-        Symbol callee = calleeResult.getRaw();
-        if (callee.isClass())
-            return instantiateClass(expression, callee.asClass());
-        if (callee.isParameterizedClass())
-            return SymbolResult.of(callee, callee);
-        if (callee.isFun()) {
-            FunSymbol function = callee.asFun();
-            if (!isAccessible(function)) {
-                error(expression, INACCESSIBLE_MEMBER.format(function.getName()));
-                return null;
+        Symbol calleeSymbol = expr(expr.callee);
+        if (calleeSymbol == null)
+            return null;
+
+        CallableSymbol callable = calleeSymbol.asCallable();
+        if (callable == null) {
+            ClassSymbol ctor = calleeSymbol.asClass();
+            if (ctor != null) {
+                analyzeArguments(expr.arguments, ctor.getParameters(), expr);
+                expr.symbol = ctor;
+                return ctor;
             }
-            return callFunction(expression, function, calleeResult.getSubstituitions());
-        }
-        error(expression, INVALID_FUNCTION_CALL.format(getTypeName(callee)));
-        return null;
-    }
-
-    private SymbolResult instantiateClass(CallExpr expression, ClassSymbol type) {
-        expression.symbol = type;
-        Map<String, Symbol> typeArguments = resolveTypeArguments(expression.typeArguments,
-                type.getTypeParameters(), type.getName(), true);
-        validateTypeArgumentBounds(type.getTypeParameters(), typeArguments,
-                expression.typeArguments, expression, type.getName());
-        if ((expression.typeArguments == null || expression.typeArguments.isEmpty())
-                && type.hasTypeParameters()) {
-            for (String name : type.getTypeParameters().keySet()) {
-                Symbol bound = resolveUpperBound(type.getTypeParameter(name));
-                if (bound != null)
-                    typeArguments.put(name, bound);
+            if (ok(expr)) {
+                error(expr, NOT_CALLABLE.format(typeName(calleeSymbol)));
             }
-            warn(expression, INVALID_CLASS_UNCHECKED_CONSTRUCTOR.format(
-                    type.getName(), formatTypeArguments(type.getTypeParameters().keySet(), typeArguments)));
-        }
-        List<ParamSymbol> parameters = new ArrayList<>(type.getParameters().values());
-        List<Expr> arguments = expression.arguments != null ? expression.arguments : List.of();
-        if (arguments.size() != parameters.size()) {
-            error(expression, INVALID_CLASS_CONSTRUCTOR_ARGUMENT_COUNT.format(
-                    type.getName(), parameters.size(), arguments.size()));
-            return SymbolResult.of(type, instantiatedType(type, typeArguments), typeArguments);
-        }
-
-        for (int i = 0; i < arguments.size(); i++) {
-            Expr argument = arguments.get(i);
-            ParamSymbol parameter = parameters.get(i);
-            SymbolResult result = argument.accept(this);
-            Symbol argumentType = result != null ? result.getType() : null;
-            Symbol parameterType = substitute(parameter.getType(), typeArguments);
-            if (argumentType != null && parameterType != null
-                    && !table.isAssignable(argumentType, parameterType))
-                error(argument, INVALID_CLASS_CONSTRUCTOR_ARGUMENT_TYPE.format(
-                        type.getName(), i + 1, getTypeName(parameterType), getTypeName(argumentType)));
-        }
-        Symbol resultType = instantiatedType(type, typeArguments);
-        return SymbolResult.of(type, resultType, typeArguments);
-    }
-
-    private SymbolResult callFunction(CallExpr expression, FunSymbol function,
-            Map<String, Symbol> receiverSubstitutions) {
-        expression.symbol = function;
-        Map<String, Symbol> typeArguments = new LinkedHashMap<>();
-        if (receiverSubstitutions != null)
-            typeArguments.putAll(receiverSubstitutions);
-        boolean hasExplicitTypeArguments = expression.typeArguments != null
-                && !expression.typeArguments.isEmpty();
-        for (String name : function.getTypeParameters().keySet())
-            typeArguments.remove(name);
-        Map<String, Symbol> explicitTypeArguments = resolveTypeArguments(expression.typeArguments,
-                function.getTypeParameters(), function.getName(), false);
-        typeArguments.putAll(explicitTypeArguments);
-
-        List<ParamSymbol> parameters = new ArrayList<>(function.getParameters().values());
-        List<Expr> arguments = expression.arguments != null ? expression.arguments : List.of();
-        if (arguments.size() != parameters.size()) {
-            error(expression, INVALID_FUNCTION_ARGUMENT_COUNT.format(
-                    function.getName(), parameters.size(), arguments.size()));
             return null;
         }
 
-        List<SymbolResult> argumentResults = new ArrayList<>(arguments.size());
-        for (Expr argument : arguments)
-            argumentResults.add(argument.accept(this));
-
-        if (!hasExplicitTypeArguments && !function.getTypeParameters().isEmpty()) {
-            Map<String, Symbol> inferred = new LinkedHashMap<>();
-            for (int i = 0; i < parameters.size(); i++) {
-                SymbolResult argumentResult = argumentResults.get(i);
-                Symbol actualType = argumentResult != null ? argumentResult.getType() : null;
-                inferTypeArguments(parameters.get(i).getType(), actualType,
-                        function.getTypeParameters().keySet(), inferred);
-            }
-            typeArguments.putAll(inferred);
-            for (String name : function.getTypeParameters().keySet()) {
-                if (!typeArguments.containsKey(name))
-                    error(expression, UNINFERRED_TYPE_ARGUMENT.format(name, function.getName()));
-            }
-        }
-
-        validateTypeArgumentBounds(function.getTypeParameters(), typeArguments,
-                expression.typeArguments, expression, function.getName());
-
-        for (int i = 0; i < arguments.size(); i++) {
-            Expr argument = arguments.get(i);
-            SymbolResult result = argumentResults.get(i);
-            Symbol argumentType = result != null ? result.getType() : null;
-            Symbol parameterType = substitute(parameters.get(i).getType(), typeArguments);
-            if (argumentType != null && parameterType != null
-                    && !table.isAssignable(argumentType, parameterType))
-                error(argument, INVALID_FUNCTION_ARGUMENT_TYPE.format(
-                        function.getName(), i + 1, getTypeName(parameterType), getTypeName(argumentType)));
-        }
-        return SymbolResult.of(function, substitute(function.getType(), typeArguments), typeArguments);
+        analyzeArguments(expr.arguments, callable.getParameters(), expr);
+        expr.symbol = callable.getType();
+        return callable.getType();
     }
 
-    private Map<String, Symbol> resolveTypeArguments(List<Typed> arguments,
-            Map<String, TypeParamSymbol> parameters, String callableName, boolean classConstructor) {
-        Map<String, Symbol> resolved = new LinkedHashMap<>();
-        if (arguments == null || arguments.isEmpty())
-            return resolved;
-        if (arguments.size() != parameters.size()) {
-            String message = classConstructor
-                    ? INVALID_CLASS_CONSTRUCTOR_TYPE_ARGUMENT_COUNT.format(
-                            callableName, parameters.size(), arguments.size())
-                    : INVALID_FUNCTION_TYPE_ARGUMENT_COUNT.format(
-                            callableName, parameters.size(), arguments.size());
-            error(arguments.get(0), message);
-            return resolved;
-        }
-        int index = 0;
-        for (String name : parameters.keySet()) {
-            Symbol type = resolveType(arguments.get(index++), Map.of());
-            if (type != null)
-                resolved.put(name, type);
-        }
-        return resolved;
-    }
+    private void analyzeArguments(List<Expr> args, Map<String, ParameterSymbol> params, Positioned callSite) {
+        if (args == null)
+            args = List.of();
 
-    private void validateTypeArgumentBounds(Map<String, TypeParamSymbol> parameters,
-            Map<String, Symbol> arguments, List<Typed> explicitArguments,
-            Positioned call, String callableName) {
-        int index = 0;
-        for (Map.Entry<String, TypeParamSymbol> entry : parameters.entrySet()) {
-            Symbol argument = arguments.get(entry.getKey());
-            if (argument == null) {
-                index++;
+        Iterator<Map.Entry<String, ParameterSymbol>> it = params.entrySet().iterator();
+
+        for (Expr arg : args) {
+            Symbol argRaw = expr(arg);
+            if (isCallable(argRaw)) {
+                reportCallableAsValue(argRaw, arg);
                 continue;
             }
-            Positioned argumentPosition = explicitArguments != null
-                    && index < explicitArguments.size() ? explicitArguments.get(index) : call;
-            for (Symbol bound : entry.getValue().getBounds().values()) {
-                if (bound != null && !table.isSubtype(argument, bound))
-                    error(argumentPosition, INVALID_TYPE_ARGUMENT_BOUND.format(
-                            getTypeName(argument), getTypeName(bound), entry.getKey()));
-            }
-            index++;
-        }
-    }
-
-    private Symbol instantiatedType(ClassSymbol type, Map<String, Symbol> arguments) {
-        return arguments == null || arguments.isEmpty()
-                ? type
-                : new ParameterizedClassSymbol(type, arguments);
-    }
-
-    @Override
-    public SymbolResult visitParenthesisExpr(ParenthesisExpr expression) {
-        return expression.inner != null ? expression.inner.accept(this) : null;
-    }
-
-    @Override
-    public SymbolResult visitOperatorExpr(OperatorExpr expression) {
-        List<Expr> operands = expression.operands != null ? expression.operands : List.of();
-        List<Symbol> operandTypes = new ArrayList<>(operands.size());
-        for (Expr operand : operands) {
-            SymbolResult result = operand != null ? operand.accept(this) : null;
-            operandTypes.add(result != null ? result.getType() : null);
-        }
-        Symbol receiverType = !operandTypes.isEmpty() ? operandTypes.get(0) : null;
-        String receiverName = getTypeName(receiverType);
-
-        OperatorSymbol operator = lookupOperator(receiverType, expression.kind, expression.operator);
-        if (operator == null) {
-            error(expression, INVALID_OPERATOR.format(
-                    expression.operator.lexeme, Operator.typeName(expression.kind)));
-            return null;
-        }
-        if (!isAccessible(operator)) {
-            error(expression, INACCESSIBLE_MEMBER.format(operator.getLexeme()));
-            return null;
-        }
-
-        Map<String, Symbol> subs = operatorSubstitutions(operator, expression, operandTypes, receiverType);
-        if (subs == null) {
-            error(expression, INVALID_OPERATOR_SIGNATURE.format(
-                    expression.operator.lexeme, receiverName, operandTypesName(operandTypes)));
-            return null;
-        }
-
-        validateTypeArgumentBounds(operator.getTypeParameters(), subs,
-                expression.typeArguments, expression, operator.getLexeme());
-
-        List<ParamSymbol> parameters = new ArrayList<>(operator.getParameters().values());
-        if (parameters.size() != operandTypes.size()) {
-            error(expression, INVALID_OPERATOR_SIGNATURE.format(
-                    expression.operator.lexeme, receiverName, operandTypesName(operandTypes)));
-            return null;
-        }
-
-        for (int i = 0; i < operands.size(); i++)
-            checkOperatorOperand(expression.operator.lexeme, receiverName, operands.get(i),
-                    parameters.get(i), operandTypes.get(i), subs);
-
-        expression.symbol = operator;
-        return SymbolResult.of(operator, substitute(operator.getType(), subs), subs);
-    }
-
-    private OperatorSymbol lookupOperator(Symbol receiverType, int kind, Operator op) {
-        String key = OperatorSymbol.signatureKey(kind, op);
-        ClassSymbol base = table.getBaseClass(receiverType);
-        if (base != null) {
-            OperatorSymbol found = findOperatorInHierarchy(base, key, new HashSet<>());
-            if (found != null)
-                return found;
-        }
-        if (receiverType != null && receiverType.isTypeParam()) {
-            for (Symbol bound : receiverType.asTypeParam().getBounds().values()) {
-                ClassSymbol boundClass = table.getBaseClass(bound);
-                if (boundClass == null)
-                    continue;
-                OperatorSymbol found = findOperatorInHierarchy(boundClass, key, new HashSet<>());
-                if (found != null)
-                    return found;
-            }
-        }
-        return null;
-    }
-
-    private OperatorSymbol findOperatorInHierarchy(ClassSymbol type, String key, Set<ClassSymbol> seen) {
-        if (type == null || !seen.add(type))
-            return null;
-        OperatorSymbol declared = type.getDeclaredOperator(key);
-        if (declared != null)
-            return declared;
-        for (ClassSymbol parent : type.getBaseSupers()) {
-            OperatorSymbol inherited = findOperatorInHierarchy(parent, key, seen);
-            if (inherited != null)
-                return inherited;
-        }
-        return null;
-    }
-
-    private void checkOperatorOperand(String operatorName, String receiverName, Expr expression,
-            ParamSymbol parameter, Symbol actualType, Map<String, Symbol> operatorSubstitutions) {
-        if (expression == null || parameter == null)
-            return;
-        Symbol expectedType = substitute(parameter.getType(), operatorSubstitutions);
-        if (!matchesExact(actualType, expectedType))
-            error(expression, INVALID_OPERATOR_ARGUMENT_TYPE.format(operatorName, receiverName,
-                    getTypeName(expectedType), getTypeName(actualType)));
-    }
-
-    private boolean matchesExact(Symbol actual, Symbol expected) {
-        if (actual == null || expected == null)
-            return actual == expected;
-        return table.isSametype(actual, expected);
-    }
-
-    private Map<String, Symbol> operatorSubstitutions(OperatorSymbol operator, OperatorExpr expression,
-            List<Symbol> operandTypes, Symbol receiverType) {
-        Map<String, Symbol> resolved = new LinkedHashMap<>(substitutionsOf(receiverType));
-        Map<String, TypeParamSymbol> typeParameters = operator.getTypeParameters();
-        List<Typed> typeArguments = expression.typeArguments != null
-                ? expression.typeArguments
-                : List.of();
-
-        if (!typeArguments.isEmpty()) {
-            if (typeArguments.size() != typeParameters.size())
-                return null;
-            int index = 0;
-            for (String name : typeParameters.keySet()) {
-                Symbol type = table.resolve(typeArguments.get(index++), currentSubstitutions(), null);
-                if (type == null)
-                    return null;
-                resolved.put(name, type);
-            }
-            return resolved;
-        }
-
-        if (typeParameters.isEmpty())
-            return resolved;
-
-        List<ParamSymbol> parameters = new ArrayList<>(operator.getParameters().values());
-        if (parameters.size() != operandTypes.size())
-            return null;
-
-        Map<String, Symbol> inferred = new LinkedHashMap<>();
-        Set<String> inferableTypeParameters = new LinkedHashSet<>();
-        for (Map.Entry<String, TypeParamSymbol> entry : typeParameters.entrySet()) {
-            TypeParamSymbol parameter = entry.getValue();
-            if (parameter.hasBounds())
-                resolved.put(entry.getKey(), parameter);
-            else
-                inferableTypeParameters.add(entry.getKey());
-        }
-        for (int i = 0; i < parameters.size(); i++)
-            inferTypeArguments(parameters.get(i).getType(), operandTypes.get(i),
-                    inferableTypeParameters, inferred);
-
-        for (String name : typeParameters.keySet()) {
-            if (resolved.containsKey(name))
+            Symbol argType = typeValueOf(argRaw);
+            if (argType == null)
                 continue;
-            Symbol argument = inferred.get(name);
-            if (argument == null)
-                argument = resolveUpperBound(typeParameters.get(name));
-            if (argument == null)
-                return null;
-            resolved.put(name, argument);
-        }
-        return resolved;
-    }
 
-    private void inferTypeArguments(Symbol expected, Symbol actual, Set<String> typeParameters,
-            Map<String, Symbol> inferred) {
-        if (expected == null || actual == null)
-            return;
-        if (expected.isTypeParam() && typeParameters.contains(expected.getName())) {
-            inferred.putIfAbsent(expected.getName(), actual);
-            return;
-        }
-        if (expected.isParameterizedClass() && actual.isParameterizedClass()) {
-            ParameterizedClassSymbol expectedClass = expected.asParameterizedClass();
-            ParameterizedClassSymbol actualClass = actual.asParameterizedClass();
-            if (expectedClass.getBase() != actualClass.getBase())
+            if (!it.hasNext()) {
+                if (ok(arg))
+                    error(arg, TOO_MANY_ARGUMENTS.format());
                 return;
-            for (String name : expectedClass.getTypeArguments().keySet()) {
-                inferTypeArguments(expectedClass.getTypeArguments().get(name),
-                        actualClass.getTypeArguments().get(name), typeParameters, inferred);
+            }
+
+            ParameterSymbol p = it.next().getValue();
+            Symbol paramType = p.getType();
+            if (paramType != null && !table.isAssignable(argType, paramType) && ok(arg)) {
+                error(arg, ARGUMENT_TYPE_MISMATCH.format(
+                        typeName(argType), typeName(paramType), p.getName()));
+            }
+        }
+
+        while (it.hasNext()) {
+            ParameterSymbol p = it.next().getValue();
+            if (!p.hasInit()) {
+                Positioned target = args.isEmpty() ? callSite : args.get(args.size() - 1);
+                error(target, MISSING_ARGUMENT.format(p.getName()));
+                break;
             }
         }
     }
 
-    private Symbol resolveUpperBound(TypeParamSymbol parameter) {
-        if (parameter != null) {
-            for (Symbol bound : parameter.getBounds().values()) {
-                if (bound != null)
-                    return bound;
+    @Override
+    public Symbol visitOperatorExpr(OperatorExpr expr) {
+        if (expr == null || expr.operands == null || expr.operands.isEmpty())
+            return null;
+
+        Symbol leftRaw = expr(expr.operands.get(0));
+        if (isCallable(leftRaw)) {
+            reportCallableAsValue(leftRaw, expr.operands.get(0));
+            return null;
+        }
+        Symbol leftType = typeValueOf(leftRaw);
+        if (leftType == null)
+            return null;
+
+        Symbol rightRaw = null;
+        Symbol rightType = null;
+        if (expr.operands.size() > 1) {
+            rightRaw = expr(expr.operands.get(1));
+            if (isCallable(rightRaw)) {
+                reportCallableAsValue(rightRaw, expr.operands.get(1));
+                return null;
             }
+            rightType = typeValueOf(rightRaw);
+            if (rightType == null)
+                return null;
         }
-        return table.getAny();
-    }
 
-    private String operandTypesName(List<Symbol> types) {
-        return types.stream().map(this::getTypeName)
-                .collect(Collectors.joining(", "));
-    }
-
-    private String formatTypeArguments(Iterable<String> names, Map<String, Symbol> arguments) {
-        List<String> rendered = new ArrayList<>();
-        for (String name : names)
-            rendered.add(getTypeName(arguments.get(name)));
-        return "<" + String.join(", ", rendered) + ">";
-    }
-
-    private String getTypeName(Symbol symbol) {
-        if (symbol == null)
-            return "unknown";
-        if (symbol.isParameterizedClass()) {
-            ParameterizedClassSymbol parameterized = symbol.asParameterizedClass();
-            String arguments = String.join(", ", parameterized.getTypeArguments().values().stream()
-                    .map(this::getTypeName).toList());
-            return parameterized.getBase().getName() + "<" + arguments + ">";
+        OperatorSymbol op = findOperator(leftType, rightType, expr);
+        if (op == null) {
+            if (ok(expr)) {
+                error(expr, UNRESOLVED_OPERATOR.format(
+                        expr.operator != null ? expr.operator.lexeme : "?",
+                        expr.operands.size()));
+            }
+            return null;
         }
-        if (symbol.isClass())
-            return symbol.asClass().getName();
-        return symbol.getName();
+
+        Symbol resultType = op.getType();
+        expr.symbol = resultType;
+        return resultType;
+    }
+
+    private OperatorSymbol findOperator(Symbol leftType, Symbol rightType, OperatorExpr expr) {
+        if (leftType == null)
+            return null;
+        if (expr.operands.size() > 1 && rightType == null)
+            return null;
+
+        ClassSymbol base = table.getBaseClass(leftType);
+        if (base == null)
+            return null;
+
+        String signature = OperatorSymbol.signatureKey(expr.kind, expr.operator);
+
+        OperatorSymbol op = base.getDeclaredOperator(signature);
+        if (op != null)
+            return op;
+
+        for (ClassSymbol parent : base.getBaseSupers()) {
+            op = parent.getDeclaredOperator(signature);
+            if (op != null)
+                return op;
+        }
+        return null;
+    }
+
+    private String typeName(Symbol s) {
+        if (s == null)
+            return "<unknown>";
+        return s.getName();
     }
 }

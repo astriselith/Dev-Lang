@@ -18,4 +18,9 @@ public class CallExpr extends Expr {
 		this.typeArguments = typeArguments;
 		this.arguments = arguments;
 	}
+
+	@Override
+	public <T> T accept(ExprVisitor<T> visitor) {
+		return visitor.visitCallExpr(this);
+	}
 }

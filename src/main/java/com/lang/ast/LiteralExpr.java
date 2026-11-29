@@ -58,4 +58,11 @@ public class LiteralExpr extends Expr {
 				return null;
 		}
 	}
+
+	@Override
+	public <T> T accept(ExprVisitor<T> visitor) {
+		return visitor.visitLiteralExpr(this);
+	}
+
+	
 }

@@ -11,8 +11,8 @@ import java.util.Set;
 public class ClassSymbol extends CallableSymbol {
 
     private final Map<String, SuperSymbol> supers = new LinkedHashMap<>();
-    private final Map<String, FunSymbol> declaredFuns = new LinkedHashMap<>();
-    private final Map<String, VarSymbol> declaredVars = new LinkedHashMap<>();
+    private final Map<String, MethodSymbol> declaredFuns = new LinkedHashMap<>();
+    private final Map<String, FieldSymbol> declaredVars = new LinkedHashMap<>();
     private final Map<String, OperatorSymbol> declaredOperators = new LinkedHashMap<>();
 
     public ClassSymbol(String name) {
@@ -53,23 +53,23 @@ public class ClassSymbol extends CallableSymbol {
                 continue;
             if (base.isClass()) {
                 result.add(base.asClass());
-            } else if (base.isParameterizedClass()) {
-                result.add(base.asParameterizedClass().getBase());
+            } else if (base.isParameterized()) {
+                result.add(base.asParameterized().getBase());
             }
         }
         return Collections.unmodifiableList(result);
     }
 
-    public void addDeclaredFun(FunSymbol fun) {
+    public void addDeclaredFun(MethodSymbol fun) {
         if (fun != null)
             declaredFuns.put(fun.getName(), fun);
     }
 
-    public FunSymbol getDeclaredFun(String name) {
+    public MethodSymbol getDeclaredFun(String name) {
         return declaredFuns.get(name);
     }
 
-    public Map<String, FunSymbol> getDeclaredFuns() {
+    public Map<String, MethodSymbol> getDeclaredFuns() {
         return Collections.unmodifiableMap(declaredFuns);
     }
 
@@ -81,16 +81,16 @@ public class ClassSymbol extends CallableSymbol {
         return !declaredFuns.isEmpty();
     }
 
-    public void addDeclaredVar(VarSymbol var) {
+    public void addDeclaredVar(FieldSymbol var) {
         if (var != null)
             declaredVars.put(var.getName(), var);
     }
 
-    public VarSymbol getDeclaredVar(String name) {
+    public FieldSymbol getDeclaredVar(String name) {
         return declaredVars.get(name);
     }
 
-    public Map<String, VarSymbol> getDeclaredVars() {
+    public Map<String, FieldSymbol> getDeclaredVars() {
         return Collections.unmodifiableMap(declaredVars);
     }
 

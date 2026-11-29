@@ -23,9 +23,9 @@ public class Lexer extends TokenStream {
     private int currentLineCount = 1;
     private int currentLineStart = 0;
 
-    private int start = 0;
-    private int firstLineCount = 1;
-    private int firstLineStart = 0;
+    private int last = 0;
+    private int lastLineCount = 1;
+    private int lastLineStart = 0;
 
     private boolean eofReached = false;
 
@@ -79,15 +79,17 @@ public class Lexer extends TokenStream {
         }
     }
 
-    /*private void update(int n) {
+
+    @SuppressWarnings("unused")
+    private void update(int n) {
         for (int i = 0; i < n; i++) {
             update();
         }
-    }*/
+    }
 
     private Position position() {
         return new Position(
-                firstLineCount, firstLineStart, start,
+                lastLineCount, lastLineStart, last,
                 currentLineCount, currentLineStart, current);
     }
 
@@ -175,9 +177,9 @@ public class Lexer extends TokenStream {
             update();
         }
 
-        start = current;
-        firstLineCount = currentLineCount;
-        firstLineStart = currentLineStart;
+        last = current;
+        lastLineCount = currentLineCount;
+        lastLineStart = currentLineStart;
     }
 
     private Token comment() {

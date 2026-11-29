@@ -13,7 +13,7 @@ public class Register implements DeclVisitor<Void> {
     private final CompilationUnit unit;
 
     private ClassSymbol currentClass;
-    private VarSymbol currentVariable;
+    private FieldSymbol currentVariable;
     private CallableSymbol currentCallable;
 
     public Register(SymbolTable table, CompilationUnit unit) {
@@ -26,15 +26,7 @@ public class Register implements DeclVisitor<Void> {
             declaration.accept(this);
     }
 
-    private MemberSymbol currentMember() {
-        if (currentVariable != null)
-            return currentVariable;
-        if (currentCallable != null)
-            return currentCallable;
-        return currentClass;
-    }
-
-    private void report(Positioned node, String message) {
+    private void error(Positioned node, String message) {
         unit.addDiagnostic(TAG, Diagnostic.error(
                 node != null ? node.getPosition() : null, message));
     }
@@ -43,7 +35,7 @@ public class Register implements DeclVisitor<Void> {
     public Void visitClassDecl(ClassDecl declaration) {
         String name = declaration.name.source;
         if (table.hasClass(name)) {
-            report(declaration, REDEFINED_CLASS.format(name));
+            error(declaration, REDEFINED_CLASS.format(name));
             return null;
         }
 
@@ -57,8 +49,6 @@ public class Register implements DeclVisitor<Void> {
         currentClass = symbol;
         declaration.symbol = symbol;
 
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(a -> a.accept(this));
         if (declaration.typeParameters != null)
             declaration.typeParameters.forEach(p -> p.accept(this));
         if (declaration.parameters != null)
@@ -73,7 +63,7 @@ public class Register implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitTypeParamDecl(TypeParamDecl declaration) {
+    public Void visitTypeParameterDecl(TypeParameterDecl declaration) {
         String name = declaration.name.source;
 
         boolean alreadyDefined;
@@ -85,11 +75,11 @@ public class Register implements DeclVisitor<Void> {
             alreadyDefined = false;
 
         if (alreadyDefined) {
-            report(declaration, REDEFINED_TYPE_PARAMETER.format(name));
+            error(declaration, REDEFINED_TYPE_PARAMETER.format(name));
             return null;
         }
 
-        TypeParamSymbol symbol = new TypeParamSymbol(name);
+        TypeParameterSymbol symbol = new TypeParameterSymbol(name);
         symbol.node = declaration;
         declaration.symbol = symbol;
 
@@ -106,7 +96,7 @@ public class Register implements DeclVisitor<Void> {
             return null;
         String name = declaration.type.getName();
         if (currentClass.hasSuper(name)) {
-            report(declaration, REDEFINED_SUPER.format(name));
+            error(declaration, REDEFINED_SUPER.format(name));
             return null;
         }
 
@@ -118,65 +108,40 @@ public class Register implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitAnnoDecl(AnnoDecl declaration) {
-        if (declaration == null || declaration.type == null)
-            return null;
-
-        MemberSymbol owner = currentMember();
-        if (owner == null)
-            return null;
-
-        String name = declaration.type.getName();
-        if (owner.hasAnnotation(name)) {
-            report(declaration, REDEFINED_ANNOTATION.format(name));
-            return null;
-        }
-
-        AnnoSymbol symbol = new AnnoSymbol(name);
-        symbol.node = declaration;
-        declaration.symbol = symbol;
-        owner.addAnnotation(symbol);
-        return null;
-    }
-
-    @Override
-    public Void visitVarDecl(VarDecl declaration) {
+    public Void visitFieldDecl(FieldDecl declaration) {
         if (currentClass == null)
             return null;
         String name = declaration.name.source;
         if (currentClass.hasDeclaredFun(name) || currentClass.hasDeclaredVar(name)) {
-            report(declaration, REDEFINED_VARIABLE.format(name));
+            error(declaration, REDEFINED_VARIABLE.format(name));
             return null;
         }
 
-        VarSymbol symbol = new VarSymbol(name);
+        FieldSymbol symbol = new FieldSymbol(name);
         symbol.node = declaration;
         symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
         currentClass.addDeclaredVar(symbol);
         declaration.symbol = symbol;
 
-        VarSymbol previousVariable = currentVariable;
+        FieldSymbol previousVariable = currentVariable;
         currentVariable = symbol;
-
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(a -> a.accept(this));
 
         currentVariable = previousVariable;
         return null;
     }
 
     @Override
-    public Void visitFunDecl(FunDecl declaration) {
+    public Void visitMethodDecl(MethodDecl declaration) {
         if (currentClass == null)
             return null;
         String name = declaration.name.source;
         if (currentClass.hasDeclaredFun(name) || currentClass.hasDeclaredVar(name)) {
-            report(declaration, REDEFINED_FUNCTION.format(name));
+            error(declaration, REDEFINED_FUNCTION.format(name));
             return null;
         }
 
-        FunSymbol symbol = new FunSymbol(name);
+        MethodSymbol symbol = new MethodSymbol(name);
         symbol.node = declaration;
         symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
@@ -195,7 +160,7 @@ public class Register implements DeclVisitor<Void> {
                 declaration.kind, declaration.operator);
 
         if (currentClass.hasDeclaredOperator(signature)) {
-            report(declaration,
+            error(declaration,
                     REDEFINED_OPERATOR.format(Operator.typeName(declaration.kind), declaration.operator.lexeme));
             return null;
         }
@@ -215,8 +180,6 @@ public class Register implements DeclVisitor<Void> {
         CallableSymbol previous = currentCallable;
         currentCallable = symbol;
 
-        if (declaration.annotations != null)
-            declaration.annotations.forEach(a -> a.accept(this));
         if (declaration.typeParameters != null)
             declaration.typeParameters.forEach(p -> p.accept(this));
         if (declaration.parameters != null)
@@ -226,7 +189,7 @@ public class Register implements DeclVisitor<Void> {
     }
 
     @Override
-    public Void visitParamDecl(ParamDecl declaration) {
+    public Void visitParameterDecl(ParameterDecl declaration) {
         String name = declaration.name.source;
 
         boolean alreadyDefined;
@@ -240,11 +203,11 @@ public class Register implements DeclVisitor<Void> {
             alreadyDefined = false;
 
         if (alreadyDefined) {
-            report(declaration, REDEFINED_PARAMETER.format(name));
+            error(declaration, REDEFINED_PARAMETER.format(name));
             return null;
         }
 
-        ParamSymbol symbol = new ParamSymbol(name);
+        ParameterSymbol symbol = new ParameterSymbol(name);
         symbol.node = declaration;
         symbol.setInit(declaration.init);
         declaration.symbol = symbol;

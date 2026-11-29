@@ -7,18 +7,18 @@ import com.lang.util.Position;
 public abstract class CallableDecl extends MemberDecl {
 
     public Typed type;
-    public List<TypeParamDecl> typeParameters;
-    public List<ParamDecl> parameters;
+    public List<TypeParameterDecl> typeParameters;
+    public List<ParameterDecl> parameters;
 
     protected CallableDecl() {
     }
 
-    protected CallableDecl(List<AnnoDecl> annotations, List<Modifier> modifiers,
+    protected CallableDecl(List<Modifier> modifiers,
             Identifier name, Typed type,
-            List<TypeParamDecl> typeParameters,
-            List<ParamDecl> parameters,
+            List<TypeParameterDecl> typeParameters,
+            List<ParameterDecl> parameters,
             Position position) {
-        super(annotations, modifiers, name, position);
+        super(modifiers, name, position);
         this.type = type;
         this.typeParameters = typeParameters;
         this.parameters = parameters;
