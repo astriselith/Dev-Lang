@@ -152,30 +152,6 @@ public class Register implements DeclVisitor<Void> {
         return null;
     }
 
-    @Override
-    public Void visitOperatorDecl(OperatorDecl declaration) {
-        if (currentClass == null)
-            return null;
-        String signature = OperatorSymbol.signatureKey(
-                declaration.kind, declaration.operator);
-
-        if (currentClass.hasDeclaredOperator(signature)) {
-            error(declaration,
-                    REDEFINED_OPERATOR.format(Operator.typeName(declaration.kind), declaration.operator.lexeme));
-            return null;
-        }
-
-        OperatorSymbol symbol = new OperatorSymbol(declaration.kind, declaration.operator);
-        symbol.node = declaration;
-        symbol.setDeclaringClass(currentClass);
-        symbol.setModifiers(declaration.modifiers);
-        currentClass.addDeclaredOperator(signature, symbol);
-        declaration.symbol = symbol;
-
-        bindCallable(declaration, symbol);
-        return null;
-    }
-
     private void bindCallable(CallableDecl declaration, CallableSymbol symbol) {
         CallableSymbol previous = currentCallable;
         currentCallable = symbol;

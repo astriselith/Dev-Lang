@@ -137,19 +137,6 @@ public class Linker implements DeclVisitor<Void> {
         return null;
     }
 
-    @Override
-    public Void visitOperatorDecl(OperatorDecl declaration) {
-        OperatorSymbol operator = currentClass != null
-                ? currentClass.getDeclaredOperators().values().stream()
-                        .filter(candidate -> candidate.node == declaration)
-                        .findFirst().orElse(null)
-                : null;
-        if (operator == null || operator.node != declaration)
-            return null;
-        linkCallable(declaration, operator);
-        return null;
-    }
-
     private void linkCallable(CallableDecl declaration, CallableSymbol symbol) {
         CallableSymbol previous = currentCallable;
         currentCallable = symbol;

@@ -69,13 +69,13 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
     private Symbol typeValueOf(Symbol s) {
         if (s == null)
             return null;
-        if (s.isMethod() || s.isOperator())
+        if (s.isMethod())
             return null;
         return table.unwrap(s);
     }
 
     private boolean isCallable(Symbol s) {
-        return s != null && (s.isMethod() || s.isOperator());
+        return s != null && (s.isMethod());
     }
 
     private void reportCallableAsValue(Symbol raw, Positioned at) {
@@ -91,8 +91,6 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             return "<unknown>";
         if (s.isMethod())
             return "function";
-        if (s.isOperator())
-            return "operator";
         if (s.isClass())
             return "class";
         if (s.isParameterized())
@@ -242,17 +240,6 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         return null;
     }
 
-    @Override
-    public Void visitOperatorDecl(OperatorDecl declaration) {
-        if (declaration == null || declaration.symbol == null)
-            return null;
-        OperatorSymbol op = declaration.symbol.asOperator();
-        if (op == null || op.node != declaration)
-            return null;
-        analyzeCallable(declaration, op);
-        return null;
-    }
-
     private void analyzeCallable(CallableDecl declaration, CallableSymbol symbol) {
         CallableSymbol previousCallable = currentCallable;
         SymbolScope previousScope = scope;
@@ -279,9 +266,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
         if (declaration instanceof MethodDecl funDecl && funDecl.body != null)
             block(funDecl.body);
-        else if (declaration instanceof OperatorDecl opDecl && opDecl.body != null)
-            block(opDecl.body);
-
+        
         currentCallable = previousCallable;
         scope = previousScope;
     }
@@ -627,72 +612,6 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
                 break;
             }
         }
-    }
-
-    @Override
-    public Symbol visitOperatorExpr(OperatorExpr expr) {
-        if (expr == null || expr.operands == null || expr.operands.isEmpty())
-            return null;
-
-        Symbol leftRaw = expr(expr.operands.get(0));
-        if (isCallable(leftRaw)) {
-            reportCallableAsValue(leftRaw, expr.operands.get(0));
-            return null;
-        }
-        Symbol leftType = typeValueOf(leftRaw);
-        if (leftType == null)
-            return null;
-
-        Symbol rightRaw = null;
-        Symbol rightType = null;
-        if (expr.operands.size() > 1) {
-            rightRaw = expr(expr.operands.get(1));
-            if (isCallable(rightRaw)) {
-                reportCallableAsValue(rightRaw, expr.operands.get(1));
-                return null;
-            }
-            rightType = typeValueOf(rightRaw);
-            if (rightType == null)
-                return null;
-        }
-
-        OperatorSymbol op = findOperator(leftType, rightType, expr);
-        if (op == null) {
-            if (ok(expr)) {
-                error(expr, UNRESOLVED_OPERATOR.format(
-                        expr.operator != null ? expr.operator.lexeme : "?",
-                        expr.operands.size()));
-            }
-            return null;
-        }
-
-        Symbol resultType = op.getType();
-        expr.symbol = resultType;
-        return resultType;
-    }
-
-    private OperatorSymbol findOperator(Symbol leftType, Symbol rightType, OperatorExpr expr) {
-        if (leftType == null)
-            return null;
-        if (expr.operands.size() > 1 && rightType == null)
-            return null;
-
-        ClassSymbol base = table.getBaseClass(leftType);
-        if (base == null)
-            return null;
-
-        String signature = OperatorSymbol.signatureKey(expr.kind, expr.operator);
-
-        OperatorSymbol op = base.getDeclaredOperator(signature);
-        if (op != null)
-            return op;
-
-        for (ClassSymbol parent : base.getBaseSupers()) {
-            op = parent.getDeclaredOperator(signature);
-            if (op != null)
-                return op;
-        }
-        return null;
     }
 
     private String typeName(Symbol s) {

@@ -13,7 +13,6 @@ public class ClassSymbol extends CallableSymbol {
     private final Map<String, SuperSymbol> supers = new LinkedHashMap<>();
     private final Map<String, MethodSymbol> declaredFuns = new LinkedHashMap<>();
     private final Map<String, FieldSymbol> declaredVars = new LinkedHashMap<>();
-    private final Map<String, OperatorSymbol> declaredOperators = new LinkedHashMap<>();
 
     public ClassSymbol(String name) {
         super(name);
@@ -100,23 +99,6 @@ public class ClassSymbol extends CallableSymbol {
 
     public boolean hasDeclaredVars() {
         return !declaredVars.isEmpty();
-    }
-
-    public void addDeclaredOperator(String signature, OperatorSymbol operator) {
-        if (signature != null && operator != null)
-            declaredOperators.put(signature, operator);
-    }
-
-    public OperatorSymbol getDeclaredOperator(String signature) {
-        return declaredOperators.get(signature);
-    }
-
-    public Map<String, OperatorSymbol> getDeclaredOperators() {
-        return Collections.unmodifiableMap(declaredOperators);
-    }
-
-    public boolean hasDeclaredOperator(String signature) {
-        return declaredOperators.containsKey(signature);
     }
 
     public boolean hasDeclaredMember(String name) {

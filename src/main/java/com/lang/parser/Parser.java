@@ -24,15 +24,6 @@ public class Parser {
     private static final Set<String> DEFAULT_TOPLEVEL_RECOVERY = Set.of(
             "class", "public", "private", "final", "static");
 
-    private static final int[] DEFAULT_OPERATOR_TYPE = {
-            PLUS, MINUS, STAR, SLASH, PERCENT,
-            EQUALS, BANG, LANGLE, RANGLE, AMP, BAR, QUESTION, TILDE
-    };
-
-    private static final int[] DEFAULT_PRIMARY_TYPE = {
-            NULL, BOOL, INT, FLOAT, STRING, IDENTIFIER, LPAREN
-    };
-
     private final TokenStream stream;
     private final CompilationUnit unit;
     private final Deque<Node> owners = new ArrayDeque<>();
@@ -247,8 +238,6 @@ public class Parser {
                     member = methodDecl(mods);
                 } else if (stream.check("field")) {
                     member = fieldDecl(mods);
-                } else if (stream.check("operator")) {
-                    member = operatorDecl(mods);
                 } else {
                     err(EXPECTED_MEMBER, stream.peek());
                     synchronizeAfter(DEFAULT_MEMBER_RECOVERY);
@@ -316,65 +305,7 @@ public class Parser {
         });
     }
 
-    private OperatorDecl operatorDecl(List<Modifier> modifiers) {
-        Token start = expect("operator");
-
-        int fixity;
-        if (stream.match("prefix")) {
-            fixity = Operator.PREFIX;
-        } else if (stream.match("infix")) {
-            fixity = Operator.INFIX;
-        } else if (stream.match("postfix")) {
-            fixity = Operator.POSTFIX;
-        } else {
-            err(EXPECTED_TOKEN, stream.peek(), "prefix", "infix", "postfix");
-            unmarkNode();
-            fixity = Operator.INFIX;
-        }
-
-        Token opFirst = stream.peek();
-        Operator op;
-        if (opFirst != null && opFirst.is(DEFAULT_OPERATOR_TYPE)) {
-            StringBuilder sb = new StringBuilder();
-            while (stream.peek() != null && stream.peek().is(DEFAULT_OPERATOR_TYPE))
-                sb.append(stream.advance().lexeme);
-            op = new Operator(sb.toString(), pos(opFirst));
-        } else {
-            err(UNEXPECTED_TOKEN, opFirst, "Expected operator symbol");
-            unmarkNode();
-            op = new Operator("", opFirst != null ? opFirst.position : Position.UNKNOWN);
-        }
-
-        List<TypeParameterDecl> typeParameters = new ArrayList<>();
-        if (stream.matchSequence(COLON, COLON)) {
-            expect(LANGLE);
-            typeParameters = stream.check(RANGLE)
-                    ? new ArrayList<>()
-                    : typeParameterList();
-            expect(RANGLE);
-        }
-
-        expect(LPAREN);
-        List<ParameterDecl> parameters = stream.check(RPAREN)
-                ? new ArrayList<>()
-                : parameterList();
-        expect(RPAREN);
-
-        OperatorDecl decl = new OperatorDecl(modifiers, fixity, parameters,
-                op, null, null, typeParameters, pos(start));
-
-        return pushNode(decl, () -> {
-            if (stream.match(COLON)) {
-                decl.type = type();
-            }
-            if (stream.check(LBRACE))
-                decl.body = block();
-
-            decl.position = span(start,
-                    decl.body != null ? decl.body : stream.previous());
-            return decl;
-        });
-    }
+    
 
     private ParameterDecl parameter() {
         Token nameTok = stream.peek();
@@ -606,74 +537,6 @@ public class Parser {
     }
 
     private Expr expr() {
-        return infix();
-    }
-
-    private Expr infix() {
-        Expr left = prefix();
-        while (true) {
-            Token t = stream.peek();
-            if (t == null || !t.is(DEFAULT_OPERATOR_TYPE))
-                break;
-
-            StringBuilder sb = new StringBuilder();
-            Token tk;
-            while ((tk = stream.peek()) != null && tk.is(DEFAULT_OPERATOR_TYPE))
-                sb.append(stream.advance().lexeme);
-            Operator op = new Operator(sb.toString(), pos(t));
-
-            List<Typed> typeArguments = null;
-            if (stream.matchSequence(COLON, COLON)) {
-                expect(LANGLE);
-                typeArguments = stream.check(RANGLE) ? new ArrayList<>() : typeArgumentList();
-                expect(RANGLE);
-            }
-
-            Token next = stream.peek();
-            if (next != null && (next.is(DEFAULT_PRIMARY_TYPE) || next.is(DEFAULT_OPERATOR_TYPE))) {
-                Expr right = prefix();
-                left = new OperatorExpr(Operator.INFIX, List.of(left, right), op,
-                        typeArguments, between(left, right));
-            } else {
-                left = new OperatorExpr(Operator.POSTFIX, List.of(left), op,
-                        typeArguments, between(left, t));
-            }
-        }
-        return left;
-    }
-
-    private Expr prefix() {
-        Token first = stream.peek();
-        if (first != null && first.is(DEFAULT_OPERATOR_TYPE)) {
-            StringBuilder sb = new StringBuilder();
-            while (stream.peek() != null && stream.peek().is(DEFAULT_OPERATOR_TYPE))
-                sb.append(stream.advance().lexeme);
-            Operator op = new Operator(sb.toString(), pos(first));
-
-            List<Typed> typeArguments = null;
-            if (stream.matchSequence(COLON, COLON)) {
-                expect(LANGLE);
-                typeArguments = stream.check(RANGLE) ? new ArrayList<>() : typeArgumentList();
-                expect(RANGLE);
-            }
-
-            Token next = stream.peek();
-            if (next == null || (!next.is(DEFAULT_PRIMARY_TYPE)
-                    && !next.is(DEFAULT_OPERATOR_TYPE))) {
-                Identifier ghost = new Identifier("",
-                        next != null ? next.position : Position.UNKNOWN);
-                RefExpr operand = new RefExpr(ghost, ghost.getPosition());
-                OperatorExpr e = new OperatorExpr(Operator.PREFIX, List.of(operand), op,
-                        typeArguments, between(first, operand));
-                return pushNode(e, () -> {
-                    unmarkNode();
-                    return e;
-                });
-            }
-            Expr right = prefix();
-            return new OperatorExpr(Operator.PREFIX, List.of(right), op, typeArguments,
-                    between(first, right));
-        }
         return postfix();
     }
 

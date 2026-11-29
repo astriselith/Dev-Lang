@@ -7,5 +7,4 @@ public interface DeclVisitor<T> {
     T visitFieldDecl(FieldDecl decl);
     T visitMethodDecl(MethodDecl decl);
     T visitParameterDecl(ParameterDecl decl);
-    T visitOperatorDecl(OperatorDecl decl);
 }

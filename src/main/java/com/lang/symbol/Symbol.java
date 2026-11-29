@@ -25,7 +25,6 @@ public abstract class Symbol {
     public boolean isMember()             { return this instanceof MemberSymbol; }
     public boolean isCallable()           { return this instanceof CallableSymbol; }
     public boolean isMethod()                { return this instanceof MethodSymbol; }
-    public boolean isOperator()           { return this instanceof OperatorSymbol; }
     public boolean isParameter()              { return this instanceof ParameterSymbol; }
     public boolean isField()                { return this instanceof FieldSymbol; }
     public boolean isTypeParameter()          { return this instanceof TypeParameterSymbol; }
@@ -36,7 +35,6 @@ public abstract class Symbol {
     public MemberSymbol asMember()                        { return isMember() ? (MemberSymbol) this : null; }
     public CallableSymbol asCallable()                    { return isCallable() ? (CallableSymbol) this : null; }
     public MethodSymbol asMethod()                              { return isMethod() ? (MethodSymbol) this : null; }
-    public OperatorSymbol asOperator()                    { return isOperator() ? (OperatorSymbol) this : null; }
     public ParameterSymbol asParameter()                          { return isParameter() ? (ParameterSymbol) this : null; }
     public FieldSymbol asField()                              { return isField() ? (FieldSymbol) this : null; }
     public TypeParameterSymbol asTypeParameter()                  { return isTypeParameter() ? (TypeParameterSymbol) this : null; }

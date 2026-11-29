@@ -72,8 +72,6 @@ public class SymbolTable {
             return sym.asField().getType();
         if (sym.isMethod())
             return sym.asMethod().getType();
-        if (sym.isOperator())
-            return sym.asOperator().getType();
         if (sym.isParameter())
             return sym.asParameter().getType();
         return null;
