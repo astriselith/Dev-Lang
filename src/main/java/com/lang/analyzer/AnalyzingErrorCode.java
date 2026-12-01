@@ -16,8 +16,6 @@ public enum AnalyzingErrorCode {
     RETURN_TYPE_MISMATCH("Return type mismatch: expected '%s', found '%s'"),
 
     INCOMPATIBLE_VARIABLE_INITIALIZER("Initializer of variable '%s' has type '%s' but '%s' was expected"),
-    INCOMPATIBLE_PARAMETER_INITIALIZER("Initializer of parameter '%s' has type '%s' but '%s' was expected"),
-
     ARGUMENT_TYPE_MISMATCH("Argument of type '%s' is not assignable to parameter '%s' of type '%s'"),
     TOO_MANY_ARGUMENTS("Too many arguments in call"),
     MISSING_ARGUMENT("Missing argument for parameter '%s'"),

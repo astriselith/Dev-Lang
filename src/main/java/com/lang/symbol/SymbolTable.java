@@ -249,7 +249,7 @@ public class SymbolTable {
     private boolean matchesSignature(
             CallableSymbol callable, List<Symbol> arguments, boolean allowAssignable) {
         List<ParameterSymbol> parameters = new ArrayList<>(callable.getParameters().values());
-        if (arguments.size() > parameters.size())
+        if (arguments.size() != parameters.size())
             return false;
 
         for (int i = 0; i < arguments.size(); i++) {
@@ -261,10 +261,6 @@ public class SymbolTable {
                     ? isAssignable(argument, parameterType)
                     : isSametype(argument, parameterType);
             if (!matches)
-                return false;
-        }
-        for (int i = arguments.size(); i < parameters.size(); i++) {
-            if (!parameters.get(i).hasInit())
                 return false;
         }
         return true;

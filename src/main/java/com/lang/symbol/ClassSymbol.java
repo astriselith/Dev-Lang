@@ -36,8 +36,7 @@ public class ClassSymbol extends CallableSymbol {
         List<ClassSymbol> result = new ArrayList<>();
         for (SuperSymbol sup : supers.values()) {
             Symbol base = sup.getType();
-            if (base == null)
-                continue;
+            if (base == null) continue;
             if (base.isClass()) {
                 result.add(base.asClass());
             } else if (base.isParameterized()) { result.add(base.asParameterized().getBase()); }

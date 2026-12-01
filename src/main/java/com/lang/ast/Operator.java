@@ -4,9 +4,11 @@ import com.lang.util.Position;
 
 public class Operator extends Node {
 
-    public static final int PREFIX = 0;
-    public static final int INFIX = 1;
-    public static final int POSTFIX = 2;
+    public static final int NONE = 0;
+
+    public static final int PREFIX = 1;
+    public static final int INFIX = 2;
+    public static final int POSTFIX = 3;
 
     public String lexeme;
 
@@ -86,6 +88,8 @@ public class Operator extends Node {
 
     public static String typeName(int kind) {
         switch (kind) {
+            case NONE:
+                return "none";
             case PREFIX:
                 return "prefix";
             case INFIX:

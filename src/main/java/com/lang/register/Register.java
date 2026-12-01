@@ -194,7 +194,6 @@ public class Register implements DeclVisitor<Void> {
 
         ParameterSymbol symbol = new ParameterSymbol(name);
         symbol.node = declaration;
-        symbol.setInit(declaration.init);
         declaration.symbol = symbol;
 
         if (currentCallable != null)

@@ -208,8 +208,6 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         return types;
     }
 
-    private boolean ok(Node node) { return node != null && node.isComplete(); }
-
     private Symbol expr(Expr e) {
         if (e == null)
             return null;
@@ -255,8 +253,6 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
     private void reportCallableAsValue(Symbol raw, Positioned at) {
         if (raw == null || at == null)
             return;
-        if (at instanceof Node node && !ok(node))
-            return;
         error(at, CALLEE_USED_AS_VALUE.format(raw.getName(), describe(raw)));
     }
 
@@ -293,8 +289,6 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
     private void error(Positioned p, String message) {
         if (p == null)
-            return;
-        if (p instanceof Node node && !ok(node))
             return;
         unit.addDiagnostic(TAG, Diagnostic.error(p.getPosition(), message));
     }
@@ -348,7 +342,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         if (tp == null)
             return null;
         for (Symbol bound : tp.getBounds().values()) {
-            if (bound == null && ok(declaration))
+            if (bound == null)
                 error(declaration, UNRESOLVED_BOUND.format(tp.getName()));
         }
         return null;
@@ -362,7 +356,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         if (sup == null)
             return null;
         Symbol type = sup.getType();
-        if (type == null && ok(declaration))
+        if (type == null)
             error(declaration, UNRESOLVED_SUPER.format(sup.getName()));
         return null;
     }
@@ -386,7 +380,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             }
             inferredType = typeValueOf(raw);
             if (inferredType != null && declaredType != null
-                    && !table.isAssignable(inferredType, declaredType) && ok(declaration.value)) {
+                    && !table.isAssignable(inferredType, declaredType)) {
                 error(declaration.value, INCOMPATIBLE_VARIABLE_INITIALIZER.format(
                         var.getName(),
                         typeName(inferredType),
@@ -395,7 +389,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         }
 
         Symbol effectiveType = declaredType != null ? declaredType : inferredType;
-        if (effectiveType == null && ok(declaration)) { error(declaration, UNRESOLVED_VARIABLE_TYPE.format(var.getName())); }
+        if (effectiveType == null) { error(declaration, UNRESOLVED_VARIABLE_TYPE.format(var.getName())); }
         return null;
     }
 
@@ -438,7 +432,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
         if (declaration.type != null) {
             Symbol returnType = typeOf(declaration.type);
-            if (returnType == null && ok(declaration)) { error(declaration.type, UNRESOLVED_VARIABLE_TYPE.format(symbol.getName())); }
+            if (returnType == null) { error(declaration.type, UNRESOLVED_VARIABLE_TYPE.format(symbol.getName())); }
         }
 
         if (declaration instanceof MethodDecl funDecl && funDecl.body != null)
@@ -460,25 +454,9 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
         if (declaration.type != null) {
             Symbol t = typeOf(declaration.type);
-            if (t == null && ok(declaration.type)) { error(declaration.type, UNRESOLVED_PARAMETER_TYPE.format(param.getName())); }
+            if (t == null) { error(declaration.type, UNRESOLVED_PARAMETER_TYPE.format(param.getName())); }
         }
 
-        if (declaration.init != null) {
-            Symbol raw = expr(declaration.init);
-            if (isCallable(raw)) {
-                reportCallableAsValue(raw, declaration.init);
-                return null;
-            }
-            Symbol initType = typeValueOf(raw);
-            Symbol declaredType = param.getType();
-            if (initType != null && declaredType != null
-                    && !table.isAssignable(initType, declaredType) && ok(declaration.init)) {
-                error(declaration.init, INCOMPATIBLE_PARAMETER_INITIALIZER.format(
-                        param.getName(),
-                        typeName(initType),
-                        typeName(declaredType)));
-            }
-        }
         return null;
     }
 
@@ -505,7 +483,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         Symbol result = expr(s.expression);
 
         // `fun;` ou `this.fun;` sem chamada — resultado é callee puro.
-        if (isCallable(result) && ok(s)) { reportCallableAsValue(result, s.expression); }
+        if (isCallable(result)) { reportCallableAsValue(result, s.expression); }
         return null;
     }
 
@@ -517,7 +495,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         s.scope = scope;
 
         Symbol declaredType = s.type != null ? typeOf(s.type) : null;
-        if (s.type != null && declaredType == null && ok(s.type)) { error(s.type, UNRESOLVED_VARIABLE_TYPE.format(s.name.source)); }
+        if (s.type != null && declaredType == null) { error(s.type, UNRESOLVED_VARIABLE_TYPE.format(s.name.source)); }
 
         Symbol inferredType = null;
         if (s.value != null) {
@@ -528,7 +506,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             }
             inferredType = typeValueOf(raw);
             if (inferredType != null && declaredType != null
-                    && !table.isAssignable(inferredType, declaredType) && ok(s.value)) {
+                    && !table.isAssignable(inferredType, declaredType)) {
                 error(s.value, INCOMPATIBLE_VARIABLE_INITIALIZER.format(
                         s.name.source,
                         typeName(inferredType),
@@ -557,7 +535,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             return null;
 
         Symbol condType = s.condition != null ? expr(s.condition) : null;
-        if (condType != null && !table.isBool(condType) && !table.isAny(condType) && ok(s.condition)) {
+        if (condType != null && !table.isBool(condType) && !table.isAny(condType)) {
             error(s.condition, CONDITION_MUST_BE_BOOL.format(typeName(condType)));
         }
 
@@ -574,7 +552,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             return null;
 
         Symbol condType = s.condition != null ? expr(s.condition) : null;
-        if (condType != null && !table.isBool(condType) && !table.isAny(condType) && ok(s.condition)) {
+        if (condType != null && !table.isBool(condType) && !table.isAny(condType)) {
             error(s.condition, CONDITION_MUST_BE_BOOL.format(typeName(condType)));
         }
 
@@ -597,7 +575,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         Symbol expected = currentCallable != null ? currentCallable.getType() : null;
 
         if (s.value == null) {
-            if (expected != null && !table.isVoid(expected) && !table.isAny(expected) && ok(s)) {
+            if (expected != null && !table.isVoid(expected) && !table.isAny(expected)) {
                 error(s, RETURN_TYPE_MISMATCH.format("Void", typeName(expected)));
             }
             return null;
@@ -613,7 +591,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         if (actual == null)
             return null;
 
-        if (expected != null && !table.isAssignable(actual, expected) && ok(s.value)) {
+        if (expected != null && !table.isAssignable(actual, expected)) {
             error(s.value, RETURN_TYPE_MISMATCH.format(typeName(actual), typeName(expected)));
         }
         return null;
@@ -662,7 +640,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             symbol = table.getClass(expr.name.source);
 
         if (symbol == null) {
-            if (ok(expr)) { error(expr, UNRESOLVED_SYMBOL.format(expr.name.source)); }
+            error(expr, UNRESOLVED_SYMBOL.format(expr.name.source));
             return null;
         }
 
@@ -693,11 +671,11 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
         Symbol owner = base != null ? base : objectType;
 
         if (base == null && (objectType == null || !objectType.isTypeParameter())) {
-            if (ok(expr) && !isGhostName(expr.name)) { error(expr, MEMBER_ACCESS_ON_NON_CLASS.format(typeName(objectType))); }
+            if (!isGhostName(expr.name)) { error(expr, MEMBER_ACCESS_ON_NON_CLASS.format(typeName(objectType))); }
             return null;
         }
 
-        if (!ok(expr) || isGhostName(expr.name)) {
+        if (isGhostName(expr.name)) {
             expr.symbol = owner;
             return owner;
         }
@@ -730,7 +708,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
                 expr.symbol = ctor;
                 return ctor;
             }
-            if (ok(expr)) { error(expr, NOT_CALLABLE.format(typeName(calleeSymbol))); }
+            error(expr, NOT_CALLABLE.format(typeName(calleeSymbol)));
             return null;
         }
 
@@ -797,7 +775,7 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
             || member.getDeclaringClass() == currentClass; }
 
     private void reportInaccessibleMember(MemberSymbol member, Positioned access) {
-        if (access instanceof Node node && ok(node)) {
+        if (access != null) {
             ClassSymbol declaringClass = member.getDeclaringClass();
             error(access, INACCESSIBLE_MEMBER.format(
                     member.getName(),
@@ -838,14 +816,13 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
             Expr arg = args.get(i);
             if (!it.hasNext()) {
-                if (ok(arg))
-                    error(arg, TOO_MANY_ARGUMENTS.format());
+                error(arg, TOO_MANY_ARGUMENTS.format());
                 return;
             }
 
             ParameterSymbol parameter = it.next().getValue();
             Symbol parameterType = parameter.getType();
-            if (parameterType != null && !table.isAssignable(argType, parameterType) && ok(arg)) {
+            if (parameterType != null && !table.isAssignable(argType, parameterType)) {
                 error(arg, ARGUMENT_TYPE_MISMATCH.format(
                         typeName(argType), typeName(parameterType), parameter.getName()));
             }
@@ -853,11 +830,9 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
         while (it.hasNext()) {
             ParameterSymbol parameter = it.next().getValue();
-            if (!parameter.hasInit()) {
-                Positioned target = args.isEmpty() ? callSite : args.get(args.size() - 1);
-                error(target, MISSING_ARGUMENT.format(parameter.getName()));
-                break;
-            }
+            Positioned target = args.isEmpty() ? callSite : args.get(args.size() - 1);
+            error(target, MISSING_ARGUMENT.format(parameter.getName()));
+            break;
         }
     }
 
@@ -878,14 +853,13 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
                 continue;
 
             if (!it.hasNext()) {
-                if (ok(arg))
-                    error(arg, TOO_MANY_ARGUMENTS.format());
+                error(arg, TOO_MANY_ARGUMENTS.format());
                 return;
             }
 
             ParameterSymbol p = it.next().getValue();
             Symbol paramType = p.getType();
-            if (paramType != null && !table.isAssignable(argType, paramType) && ok(arg)) {
+            if (paramType != null && !table.isAssignable(argType, paramType)) {
                 error(arg, ARGUMENT_TYPE_MISMATCH.format(
                         typeName(argType), typeName(paramType), p.getName()));
             }
@@ -893,11 +867,9 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
         while (it.hasNext()) {
             ParameterSymbol p = it.next().getValue();
-            if (!p.hasInit()) {
-                Positioned target = args.isEmpty() ? callSite : args.get(args.size() - 1);
-                error(target, MISSING_ARGUMENT.format(p.getName()));
-                break;
-            }
+            Positioned target = args.isEmpty() ? callSite : args.get(args.size() - 1);
+            error(target, MISSING_ARGUMENT.format(p.getName()));
+            break;
         }
     }
 
@@ -930,9 +902,9 @@ public class Analyzer implements ExprVisitor<Symbol>, StmtVisitor<Void>, DeclVis
 
         OperatorSymbol op = findOperator(leftType, rightType, expr);
         if (op == null) {
-            if (ok(expr)) { error(expr, UNRESOLVED_OPERATOR.format(
+            error(expr, UNRESOLVED_OPERATOR.format(
                     expr.operator != null ? expr.operator.lexeme : "?",
-                    expr.operands.size())); }
+                    expr.operands.size()));
             return null;
         }
 

@@ -33,7 +33,6 @@ public abstract class CodepointStream {
 
             head -= start;
             tail -= start;
-            // eofIndex < 0 aqui, nada a ajustar
         }
 
         while (tail < head + window && eof < 0 && tail + 1 < buffer.length) {

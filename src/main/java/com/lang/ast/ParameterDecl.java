@@ -5,15 +5,13 @@ import com.lang.util.Position;
 public class ParameterDecl extends Decl {
 	public Identifier name;
 	public Typed type;
-	public Expr init;
 
 	public ParameterDecl() {}
 
-	public ParameterDecl(Identifier name, Typed type, Expr init, Position position) {
+	public ParameterDecl(Identifier name, Typed type, Position position) {
 		super(position);
 		this.name = name;
 		this.type = type;
-		this.init = init;
 	}
 
 	@Override
