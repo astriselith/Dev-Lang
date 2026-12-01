@@ -3,6 +3,7 @@ package com.lang.linker;
 import static com.lang.linker.LinkingErrorCode.*;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.lang.ast.*;
@@ -23,8 +24,17 @@ public class Linker implements DeclVisitor<Void> {
         this.unit = unit;
     }
 
-    public void link() {
+    public static void linkAll(SymbolTable table, List<CompilationUnit> units) {
+        for (CompilationUnit unit : units)
+            new Linker(table, unit).linkDeclarations();
+    }
+
+    public void link() { linkDeclarations(); }
+
+    private void linkDeclarations() {
         for (ClassDecl declaration : unit.getClasses())
+            declaration.accept(this);
+        for (OperatorDecl declaration : unit.getOperators())
             declaration.accept(this);
     }
 
@@ -119,17 +129,15 @@ public class Linker implements DeclVisitor<Void> {
                     : null;
             if (type != null)
                 symbol.setType(type);
-        } else if (declaration.value != null) {
-            report(declaration.value, INVALID_INFERRED_VARIABLE_INITIALIZER.format(
-                    declaration.name.source));
-        }
+        } else if (declaration.value != null) { report(declaration.value, INVALID_INFERRED_VARIABLE_INITIALIZER.format(
+                declaration.name.source)); }
         return null;
     }
 
     @Override
     public Void visitMethodDecl(MethodDecl declaration) {
-        MethodSymbol function = currentClass != null
-                ? currentClass.getDeclaredFun(declaration.name.source)
+        MethodSymbol function = declaration.symbol != null
+                ? declaration.symbol.asMethod()
                 : null;
         if (function == null || function.node != declaration)
             return null;
@@ -139,10 +147,8 @@ public class Linker implements DeclVisitor<Void> {
 
     @Override
     public Void visitOperatorDecl(OperatorDecl declaration) {
-        OperatorSymbol operator = currentClass != null
-                ? currentClass.getDeclaredOperators().values().stream()
-                        .filter(candidate -> candidate.node == declaration)
-                        .findFirst().orElse(null)
+        OperatorSymbol operator = declaration.symbol != null
+                ? declaration.symbol.asOperator()
                 : null;
         if (operator == null || operator.node != declaration)
             return null;
@@ -207,8 +213,6 @@ public class Linker implements DeclVisitor<Void> {
         });
     }
 
-    private void report(Positioned node, String message) {
-        unit.addDiagnostic(TAG, Diagnostic.error(
-                node != null ? node.getPosition() : null, message));
-    }
+    private void report(Positioned node, String message) { unit.addDiagnostic(TAG, Diagnostic.error(
+            node != null ? node.getPosition() : null, message)); }
 }

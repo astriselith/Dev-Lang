@@ -9,16 +9,15 @@ public class ClassDecl extends CallableDecl {
     public List<SuperDecl> supers;
     public List<MemberDecl> members;
 
-    public ClassDecl() {
-    }
+    public ClassDecl() {}
 
     public ClassDecl(List<Modifier> modifiers,
-                     Identifier name, List<ParameterDecl> parameters,
-                     List<SuperDecl> supers, List<TypeParameterDecl> typeParameters,
-                     List<MemberDecl> members, Position position) {
+            Identifier name, List<ParameterDecl> parameters,
+            List<SuperDecl> supers, List<TypeParameterDecl> typeParameters,
+            List<MemberDecl> members, Position position) {
         super(modifiers, name,
-              selfType(name, typeParameters, position),
-              typeParameters, parameters, position);
+                selfType(name, typeParameters, position),
+                typeParameters, parameters, position);
         this.supers = supers;
         this.members = members;
     }
@@ -34,7 +33,5 @@ public class ClassDecl extends CallableDecl {
     }
 
     @Override
-    public <T> T accept(DeclVisitor<T> visitor) {
-        return visitor.visitClassDecl(this);
-    }
+    public <T> T accept(DeclVisitor<T> visitor) { return visitor.visitClassDecl(this); }
 }

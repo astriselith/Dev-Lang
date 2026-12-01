@@ -10,8 +10,7 @@ public abstract class CallableDecl extends MemberDecl {
     public List<TypeParameterDecl> typeParameters;
     public List<ParameterDecl> parameters;
 
-    protected CallableDecl() {
-    }
+    protected CallableDecl() {}
 
     protected CallableDecl(List<Modifier> modifiers,
             Identifier name, Typed type,

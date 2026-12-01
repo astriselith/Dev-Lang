@@ -8,8 +8,7 @@ public class SuperDecl extends Decl {
     public Typed type;
     public List<Expr> arguments;
 
-    public SuperDecl() {
-    }
+    public SuperDecl() {}
 
     public SuperDecl(Typed type, List<Expr> arguments, Position position) {
         super(position);
@@ -18,7 +17,5 @@ public class SuperDecl extends Decl {
     }
 
     @Override
-    public <T> T accept(DeclVisitor<T> visitor) {
-        return visitor.visitSuperDecl(this);
-    }
+    public <T> T accept(DeclVisitor<T> visitor) { return visitor.visitSuperDecl(this); }
 }

@@ -14,27 +14,15 @@ public class SymbolResult {
         this.substituitions = substituitions;
     }
 
-    public Symbol getRaw() {
-        return raw;
-    }
+    public Symbol getRaw() { return raw; }
 
-    public Symbol getType() {
-        return type;
-    }
+    public Symbol getType() { return type; }
 
-    public Map<String, Symbol> getSubstituitions() {
-        return substituitions;
-    }
+    public Map<String, Symbol> getSubstituitions() { return substituitions; }
 
-    public static SymbolResult of(SymbolResult other) {
-        return new SymbolResult(other.raw, other.type, other.substituitions);
-    }
+    public static SymbolResult of(SymbolResult other) { return new SymbolResult(other.raw, other.type, other.substituitions); }
 
-    public static SymbolResult of(Symbol raw, Symbol type, Map<String, Symbol> substituitions) {
-        return new SymbolResult(raw, type, substituitions);
-    }
+    public static SymbolResult of(Symbol raw, Symbol type, Map<String, Symbol> substituitions) { return new SymbolResult(raw, type, substituitions); }
 
-    public static SymbolResult of(Symbol raw, Symbol type) {
-        return new SymbolResult(raw, type, new LinkedHashMap<>());
-    }
+    public static SymbolResult of(Symbol raw, Symbol type) { return new SymbolResult(raw, type, new LinkedHashMap<>()); }
 }

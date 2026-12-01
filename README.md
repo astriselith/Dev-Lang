@@ -5,7 +5,7 @@ operator and runtime behavior used by the compiler.
 
 ## Declarations
 
-Top-level declarations are classes, functions, variables, and operators.
+Top-level declarations are classes, fields, methods, and operators.
 
 ### Classes
 
@@ -14,9 +14,9 @@ supertypes, and a body (or a trailing semicolon when it has no members):
 
 ```text
 class Box::<T>(value: T) : Stringfiable() {
-    var content: T -> value;
+    field content: T -> value;
 
-    fun get(): T {
+    method get(): T {
         return content;
     };
 };
@@ -33,16 +33,17 @@ class MultiBound::<T: Stringfiable & Comparable::<String>>(value: T);
 ```
 
 Supertypes are constructor calls separated by `&`, for example
-`: Base(value) & Printable()`. Members may be fields, functions, or operators.
+`: Base(value) & Printable()`. Members may be fields, methods, or operators.
 The trailing semicolon after a class body is optional.
 
 ### Variables
 
-`var` declares a field or top-level variable; `let` declares a local variable.
-Both accept an optional type and an optional initializer, introduced by `->`:
+`field` declares a class field or top-level variable; `let` declares a local
+variable. Both accept an optional type and an optional initializer, introduced
+by `->`:
 
 ```text
-var count: Int -> 0;
+field count: Int -> 0;
 let next: Int -> count + 1;
 let value -> null;
 ```
@@ -62,41 +63,49 @@ The generic assignment operator declared for `Any` updates the left-hand
 updated value. A more specific applicable operator can provide custom
 assignment behavior.
 
-### Functions
+### Methods
 
-Functions take named, typed parameters and may specify a return type. Generic
-functions use the same `::<...>` syntax as classes:
+Methods take named, typed parameters and may specify a return type. Generic
+methods use the same `::<...>` syntax as classes:
 
 ```text
-fun first::<T, U>(value: T, fallback: U): T {
+method first::<T, U>(value: T, fallback: U): T {
     return value;
 };
 ```
 
-A function declaration may end with `;` instead of a body. This form is used
+A method declaration may end with `;` instead of a body. This form is used
 for declarations supplied externally. It does not generate a function body,
 but a class method declared this way remains in the class vtable. Its exported
-C symbol must be provided by a linked library. A top-level function declaration
+C symbol must be provided by a linked library. A top-level method declaration
 without a body is emitted as an external C prototype and likewise requires a
 linked implementation.
 
+Class methods can be overloaded when their parameter types differ. Calls are
+resolved against the argument types, and duplicate method signatures are
+reported during analysis after parameter types have been resolved.
+
+Members declared `private` can only be accessed from within the class that
+declares them; this also applies to other instances of that class, but not to
+subclasses. Members declared `public` or without an access modifier are
+accessible from any class.
+
 ### Operators
 
-An operator declaration has one operand for prefix or postfix operators, and
-two for infix operators. Each operand has a name and type; the return type
-follows `:`:
+Global operator declarations explicitly name every operand: one for prefix or
+postfix operators and two for infix operators. Class operators use the left
+operand as their implicit `this`, so only an infix class operator declares a
+parameter:
 
 ```text
-operator ! value: Bool : Bool {
-    return value;
-};
+operator prefix !(value: Bool): Bool;
+operator infix +(left: Int, right: Int): Int;
+operator postfix ?(value: A): Bool;
 
-operator left: Int + right: Int : Int {
-    return left;
-};
-
-operator value: A ? : Bool {
-    return !isNull(value);
+class Number() {
+    operator prefix -(): Number;
+    operator infix +(right: Number): Number;
+    operator postfix !(): Bool;
 };
 ```
 
@@ -106,13 +115,13 @@ ending the declaration with `;`; declarations without bodies do not generate
 C implementations, but their operator slots remain present. Their exported C
 symbols must be provided by a linked library.
 
-Global operators are declared at top level. Class operators and their
-supertypes are considered before global operators. At runtime, global operator
-slots are reachable through the hidden global metadata parent of `Any`, so
-they participate in the same hierarchy lookup rather than a separate fallback
-rule. For a null value with a known static type, lookup first uses that static
-type; this lets a typed null use an applicable class operator before a global
-one.
+Global operators are declared at top level and receive every operand
+explicitly. Class operators use the left operand as their implicit `this`:
+prefix and postfix declarations therefore have no explicit parameters, while
+infix declarations have only the right operand as a parameter. Class operators
+and their supertypes are considered before applicable global operators. For a
+null value with a known static type, lookup first uses that static type; this
+lets a typed null use an applicable class operator before a global one.
 
 ## Statements and expressions
 
@@ -168,7 +177,7 @@ The runtime provides primordial classes such as `Any`, `Void`, `Null`,
 implementations and extension slots are not emitted from source declarations.
 
 Pass a declarations-only file with `--stub <file.lang>` to make its classes
-and global functions available as external symbols during code generation,
+and top-level methods available as external symbols during code generation,
 without emitting implementations for those declarations. For example:
 
 ```sh

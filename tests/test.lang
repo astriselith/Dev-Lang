@@ -1,13 +1,9 @@
-#
-comment
-#
-public class Test() {
+class OutStream() {
+    operator infix <<(s: Stringfiable): OutStream;
+    operator postfix >>(): Void;
+};
 
-    public static method main() {
-        let test -> null;
-         test?;
-    };
-
-    public static operator prefix ? (self: Test) {
-    };
+method main() {
+    let out: OutStream -> OutStream();
+    out << 20 << 10 << 0 >>;
 };

@@ -15,19 +15,11 @@ public enum RegisteringErrorCode {
 
     private final String message;
 
-    RegisteringErrorCode(String message) {
-        this.message = message;
-    }
+    RegisteringErrorCode(String message) { this.message = message; }
 
-    public String format(Object... args) {
-        return String.format(message, args);
-    }
+    public String format(Object... args) { return String.format(message, args); }
 
-    public String getMessage() {
-        return message;
-    }
+    public String getMessage() { return message; }
 
-    public String getTag() {
-        return TAG;
-    }
+    public String getTag() { return TAG; }
 }

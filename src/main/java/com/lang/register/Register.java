@@ -24,12 +24,12 @@ public class Register implements DeclVisitor<Void> {
     public void register() {
         for (ClassDecl declaration : unit.getClasses())
             declaration.accept(this);
+        for (OperatorDecl declaration : unit.getOperators())
+            declaration.accept(this);
     }
 
-    private void error(Positioned node, String message) {
-        unit.addDiagnostic(TAG, Diagnostic.error(
-                node != null ? node.getPosition() : null, message));
-    }
+    private void error(Positioned node, String message) { unit.addDiagnostic(TAG, Diagnostic.error(
+            node != null ? node.getPosition() : null, message)); }
 
     @Override
     public Void visitClassDecl(ClassDecl declaration) {
@@ -112,16 +112,12 @@ public class Register implements DeclVisitor<Void> {
         if (currentClass == null)
             return null;
         String name = declaration.name.source;
-        if (currentClass.hasDeclaredFun(name) || currentClass.hasDeclaredVar(name)) {
-            error(declaration, REDEFINED_VARIABLE.format(name));
-            return null;
-        }
 
         FieldSymbol symbol = new FieldSymbol(name);
         symbol.node = declaration;
         symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
-        currentClass.addDeclaredVar(symbol);
+        currentClass.addDeclaredField(symbol);
         declaration.symbol = symbol;
 
         FieldSymbol previousVariable = currentVariable;
@@ -136,16 +132,12 @@ public class Register implements DeclVisitor<Void> {
         if (currentClass == null)
             return null;
         String name = declaration.name.source;
-        if (currentClass.hasDeclaredFun(name) || currentClass.hasDeclaredVar(name)) {
-            error(declaration, REDEFINED_FUNCTION.format(name));
-            return null;
-        }
 
         MethodSymbol symbol = new MethodSymbol(name);
         symbol.node = declaration;
         symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
-        currentClass.addDeclaredFun(symbol);
+        currentClass.addDeclaredMethod(symbol);
         declaration.symbol = symbol;
 
         bindCallable(declaration, symbol);
@@ -154,22 +146,15 @@ public class Register implements DeclVisitor<Void> {
 
     @Override
     public Void visitOperatorDecl(OperatorDecl declaration) {
-        if (currentClass == null)
-            return null;
-        String signature = OperatorSymbol.signatureKey(
-                declaration.kind, declaration.operator);
-
-        if (currentClass.hasDeclaredOperator(signature)) {
-            error(declaration,
-                    REDEFINED_OPERATOR.format(Operator.typeName(declaration.kind), declaration.operator.lexeme));
-            return null;
-        }
-
         OperatorSymbol symbol = new OperatorSymbol(declaration.kind, declaration.operator);
         symbol.node = declaration;
-        symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
-        currentClass.addDeclaredOperator(signature, symbol);
+        if (currentClass != null) {
+            symbol.setDeclaringClass(currentClass);
+            currentClass.addDeclaredOperator(symbol);
+        } else {
+            table.addOperator(symbol);
+        }
         declaration.symbol = symbol;
 
         bindCallable(declaration, symbol);

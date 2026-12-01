@@ -13,25 +13,19 @@ public abstract class Node implements Positioned, Completable {
 	public SymbolScope scope;
 	public boolean complete = true;
 
-	public Node() {
-	}
+	public Node() {}
 
-	public Node(Position position) {
-		this.position = position;
-	}
+	public Node(Position position) { this.position = position; }
 
 	@Override
-	public Position getPosition() {
-		return position;
-	}
+	public void setPosition(Position position) { this.position = position; }
 
 	@Override
-	public void setComplete(boolean complete) {
-		this.complete = complete;
-	}
+	public Position getPosition() { return position; }
 
 	@Override
-	public boolean isComplete() {
-		return complete;
-	}
+	public void setComplete(boolean complete) { this.complete = complete; }
+
+	@Override
+	public boolean isComplete() { return complete; }
 }

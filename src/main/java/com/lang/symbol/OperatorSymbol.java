@@ -13,26 +13,9 @@ public class OperatorSymbol extends CallableSymbol {
         this.operator = operator;
     }
 
-    public int getKind() {
-        return kind;
-    }
+    public int getKind() { return kind; }
 
-    public Operator getOperator() {
-        return operator;
-    }
+    public Operator getOperator() { return operator; }
 
-    public String getLexeme() {
-        return operator != null ? operator.lexeme : "";
-    }
-
-    public String signatureKey() {
-        return signatureKey(kind, operator);
-    }
-
-    public static String signatureKey(int kind, Operator operator) {
-        String name = operator != null ? operator.name() : null;
-        if (name == null)
-            name = operator != null ? operator.lexeme : "";
-        return Operator.typeName(kind) + "_" + name;
-    }
+    public String getLexeme() { return operator != null ? operator.lexeme : ""; }
 }

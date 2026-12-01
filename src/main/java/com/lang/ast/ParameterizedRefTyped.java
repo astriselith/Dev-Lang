@@ -18,9 +18,7 @@ public class ParameterizedRefTyped extends Typed {
     }
 
     @Override
-    public String getName() {
-        return name != null ? name.source : "";
-    }
+    public String getName() { return name != null ? name.source : ""; }
 
     @Override
     public String getSignature() {

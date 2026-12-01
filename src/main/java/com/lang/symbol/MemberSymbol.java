@@ -5,34 +5,21 @@ import java.util.List;
 import com.lang.ast.Modifier;
 
 public abstract class MemberSymbol extends Symbol {
-    private List<Modifier> modifiers;
-    private ClassSymbol declaringClass;
+    private final List<Modifier> modifiers = new ArrayList<>();
+    private ClassSymbol declaringClass = null;
 
-    protected MemberSymbol(String name) {
-        super(name);
-        this.modifiers = new ArrayList<>();
-        this.declaringClass = null;
-    }
+    protected MemberSymbol(String name) { super(name); }
 
-    public void setModifiers(List<Modifier> modifiers) {
-        this.modifiers = modifiers;
-    }
+    public void setModifiers(List<Modifier> mdfs) { if (mdfs != null) { for (Modifier mdf : mdfs) modifiers.add(mdf); } }
 
-    public boolean hasModifier(int type) {
-        return modifiers != null && modifiers.stream().anyMatch(m -> m.type == type);
-    }
+    public void addModifier(Modifier mdf) { if (mdf != null) modifiers.add(mdf); }
 
-    public List<Modifier> getModifiers() {
-        return modifiers;
-    }
+    public boolean hasModifier(int type) { return modifiers != null && modifiers.stream().anyMatch(m -> m.type == type); }
 
-    public void setDeclaringClass(ClassSymbol declaringClass) {
-        this.declaringClass = declaringClass;
-    }
+    public List<Modifier> getModifiers() { return modifiers; }
 
-    public ClassSymbol getDeclaringClass() {
-        return declaringClass;
-    }
+    public void setDeclaringClass(ClassSymbol declaringClass) { this.declaringClass = declaringClass; }
 
-    
+    public ClassSymbol getDeclaringClass() { return declaringClass; }
+
 }

@@ -62,15 +62,11 @@ public class Parser {
         unit.addDiagnostic(TAG, Diagnostic.error(pos, code.format(args)));
     }
 
-    private void pushNode(Node node) {
-        if (node != null)
-            owners.push(node);
-    }
+    private void pushNode(Node node) { if (node != null)
+        owners.push(node); }
 
-    private void popNode() {
-        if (!owners.isEmpty())
-            owners.pop();
-    }
+    private void popNode() { if (!owners.isEmpty())
+        owners.pop(); }
 
     private <T extends Node> T pushNode(T node, Supplier<T> body) {
         owners.push(node);
@@ -81,9 +77,7 @@ public class Parser {
         }
     }
 
-    private Node peekNode() {
-        return owners.peek();
-    }
+    private Node peekNode() { return owners.peek(); }
 
     @SuppressWarnings("unused")
     private void markNode() {
@@ -146,13 +140,9 @@ public class Parser {
         }
     }
 
-    private Position pos(Positioned p) {
-        return p.getPosition();
-    }
+    private Position pos(Positioned p) { return p.getPosition(); }
 
-    private Position between(Positioned a, Positioned b) {
-        return Position.between(a.getPosition(), b.getPosition());
-    }
+    private Position between(Positioned a, Positioned b) { return Position.between(a.getPosition(), b.getPosition()); }
 
     private Position span(Token start, Positioned end) {
         Positioned e = end != null ? end : stream.previous();
@@ -164,15 +154,32 @@ public class Parser {
             try {
                 List<Modifier> mods = modifierList();
 
-                if (!stream.check("class")) {
-                    err(EXPECTED_TOKEN, stream.peek(), "class", Token.typeName(stream.peek().type));
+                Decl decl;
+                if (stream.check("class")) {
+                    ClassDecl cls = classDecl(mods);
+                    unit.addClass(cls);
+                    decl = cls;
+                } else if (stream.check("field")) {
+                    FieldDecl field = fieldDecl(mods);
+                    unit.addField(field);
+                    decl = field;
+                } else if (stream.check("method")) {
+                    MethodDecl method = methodDecl(mods);
+                    unit.addMethod(method);
+                    decl = method;
+                } else if (stream.check("operator")) {
+                    OperatorDecl operator = operatorDecl(mods);
+                    unit.addOperator(operator);
+                    decl = operator;
+                } else {
+                    err(EXPECTED_TOKEN, stream.peek(),
+                            "class, field, method or operator",
+                            Token.typeName(stream.peek().type));
                     synchronizeAfter(DEFAULT_TOPLEVEL_RECOVERY);
                     continue;
                 }
 
-                ClassDecl cls = classDecl(mods);
-                unit.addClass(cls);
-                pushNode(cls);
+                pushNode(decl);
                 try {
                     semicolon();
                 } finally {
@@ -333,17 +340,20 @@ public class Parser {
         }
 
         Token opFirst = stream.peek();
-        Operator op;
+        String opLexeme;
         if (opFirst != null && opFirst.is(DEFAULT_OPERATOR_TYPE)) {
             StringBuilder sb = new StringBuilder();
-            while (stream.peek() != null && stream.peek().is(DEFAULT_OPERATOR_TYPE))
+            while (stream.peek() != null && stream.peek().is(DEFAULT_OPERATOR_TYPE)) {
                 sb.append(stream.advance().lexeme);
-            op = new Operator(sb.toString(), pos(opFirst));
+            }
+            opLexeme = sb.toString();
         } else {
             err(UNEXPECTED_TOKEN, opFirst, "Expected operator symbol");
             unmarkNode();
-            op = new Operator("", opFirst != null ? opFirst.position : Position.UNKNOWN);
+            opLexeme = "";
         }
+
+        Operator op = new Operator(opLexeme, pos(start));
 
         List<TypeParameterDecl> typeParameters = new ArrayList<>();
         if (stream.matchSequence(COLON, COLON)) {
@@ -360,18 +370,15 @@ public class Parser {
                 : parameterList();
         expect(RPAREN);
 
+        Typed type = stream.match(COLON) ? type() : null;
+
         OperatorDecl decl = new OperatorDecl(modifiers, fixity, parameters,
-                op, null, null, typeParameters, pos(start));
+                op, type, null, typeParameters, pos(start));
 
         return pushNode(decl, () -> {
-            if (stream.match(COLON)) {
-                decl.type = type();
-            }
-            if (stream.check(LBRACE))
-                decl.body = block();
+            if (stream.check(LBRACE)) { decl.body = block(); }
 
-            decl.position = span(start,
-                    decl.body != null ? decl.body : stream.previous());
+            decl.position = span(start, decl.body != null ? decl.body : stream.previous());
             return decl;
         });
     }
@@ -605,9 +612,7 @@ public class Parser {
         });
     }
 
-    private Expr expr() {
-        return infix();
-    }
+    private Expr expr() { return infix(); }
 
     private Expr infix() {
         Expr left = prefix();
@@ -820,11 +825,7 @@ public class Parser {
         return args;
     }
 
-    public TokenStream getStream() {
-        return stream;
-    }
+    public TokenStream getStream() { return stream; }
 
-    public CompilationUnit getCompilationUnit() {
-        return unit;
-    }
+    public CompilationUnit getCompilationUnit() { return unit; }
 }

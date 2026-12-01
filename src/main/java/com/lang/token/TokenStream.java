@@ -15,25 +15,17 @@ public abstract class TokenStream {
 
     private Predicate<Token> filter = t -> true;
 
-    protected TokenStream() {
-        this(10);
-    }
+    protected TokenStream() { this(10); }
 
     protected TokenStream(int window) {
-        if (window <= 0) {
-            throw new IllegalArgumentException("window must be > 0");
-        }
+        if (window <= 0) { throw new IllegalArgumentException("window must be > 0"); }
         this.window = Math.max(window, 3);
         this.buffer = new Token[(this.window * 2) + 1];
     }
 
-    public void setFilter(Predicate<Token> filter) {
-        this.filter = filter != null ? filter : t -> true;
-    }
+    public void setFilter(Predicate<Token> filter) { this.filter = filter != null ? filter : t -> true; }
 
-    public Predicate<Token> getFilter() {
-        return filter;
-    }
+    public Predicate<Token> getFilter() { return filter; }
 
     protected abstract Token fetchNext();
 
@@ -70,9 +62,7 @@ public abstract class TokenStream {
 
         int target = head + index;
 
-        if (target < 0) {
-            throw new IndexOutOfBoundsException("Index " + target + " is negative (outside history).");
-        }
+        if (target < 0) { throw new IndexOutOfBoundsException("Index " + target + " is negative (outside history)."); }
 
         if (target > tail) {
             if (eof >= 0 && target > eof)
@@ -84,9 +74,7 @@ public abstract class TokenStream {
         return buffer[target];
     }
 
-    public Token peek() {
-        return peekIndex(0);
-    }
+    public Token peek() { return peekIndex(0); }
 
     public Token peekIndex(int index) {
         try {
@@ -99,9 +87,7 @@ public abstract class TokenStream {
 
     public Token advance() {
         Token current = offset(0);
-        if (current != null && !current.is(Token.EOF)) {
-            head++;
-        }
+        if (current != null && !current.is(Token.EOF)) { head++; }
         return current;
     }
 
@@ -116,19 +102,13 @@ public abstract class TokenStream {
 
     public boolean isAtEnd() {
         maintainWindow();
-        if (eof >= 0 && head >= eof) {
-            return true;
-        }
+        if (eof >= 0 && head >= eof) { return true; }
         return head > tail;
     }
 
-    public boolean check(int type) {
-        return peek().typeEquals(type);
-    }
+    public boolean check(int type) { return peek().typeEquals(type); }
 
-    public boolean checkIndex(int index, int type) {
-        return peekIndex(index).typeEquals(type);
-    }
+    public boolean checkIndex(int index, int type) { return peekIndex(index).typeEquals(type); }
 
     public boolean checkAny(int... types) {
         if (types == null || types.length == 0)
@@ -172,13 +152,9 @@ public abstract class TokenStream {
         return true;
     }
 
-    public boolean check(String lexeme) {
-        return peek().lexemeEquals(lexeme);
-    }
+    public boolean check(String lexeme) { return peek().lexemeEquals(lexeme); }
 
-    public boolean checkIndex(int index, String lexeme) {
-        return peekIndex(index).lexemeEquals(lexeme);
-    }
+    public boolean checkIndex(int index, String lexeme) { return peekIndex(index).lexemeEquals(lexeme); }
 
     public boolean checkAny(String... lexemes) {
         if (lexemes == null || lexemes.length == 0)
@@ -284,17 +260,11 @@ public abstract class TokenStream {
         return true;
     }
 
-    public int getHead() {
-        return head;
-    }
+    public int getHead() { return head; }
 
-    public int getTail() {
-        return tail;
-    }
+    public int getTail() { return tail; }
 
-    public int getBufferSize() {
-        return buffer.length;
-    }
+    public int getBufferSize() { return buffer.length; }
 
     public void reset() {
         Arrays.fill(buffer, null);

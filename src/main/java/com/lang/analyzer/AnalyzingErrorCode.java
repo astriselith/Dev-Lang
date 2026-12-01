@@ -15,43 +15,38 @@ public enum AnalyzingErrorCode {
     CONDITION_MUST_BE_BOOL("Condition must be Bool, found '%s'"),
     RETURN_TYPE_MISMATCH("Return type mismatch: expected '%s', found '%s'"),
 
-    INCOMPATIBLE_VARIABLE_INITIALIZER(
-            "Initializer of variable '%s' has type '%s' but '%s' was expected"),
-    INCOMPATIBLE_PARAMETER_INITIALIZER(
-            "Initializer of parameter '%s' has type '%s' but '%s' was expected"),
+    INCOMPATIBLE_VARIABLE_INITIALIZER("Initializer of variable '%s' has type '%s' but '%s' was expected"),
+    INCOMPATIBLE_PARAMETER_INITIALIZER("Initializer of parameter '%s' has type '%s' but '%s' was expected"),
 
-    ARGUMENT_TYPE_MISMATCH(
-            "Argument of type '%s' is not assignable to parameter '%s' of type '%s'"),
+    ARGUMENT_TYPE_MISMATCH("Argument of type '%s' is not assignable to parameter '%s' of type '%s'"),
     TOO_MANY_ARGUMENTS("Too many arguments in call"),
     MISSING_ARGUMENT("Missing argument for parameter '%s'"),
 
     UNRESOLVED_OPERATOR("Operator '%s' with %d operand(s) could not be resolved"),
+    INACCESSIBLE_MEMBER("Member '%s' is private in class '%s'"),
 
     INVALID_ASSIGNMENT_TARGET("Invalid assignment target: '%s' is a %s"),
     CANNOT_ASSIGN_FINAL("Cannot assign to final '%s'"),
     INVALID_ASSIGNMENT_ARITY("Assignment requires exactly two operands"),
-    INCOMPATIBLE_ASSIGNMENT(
-            "Cannot assign a value of type '%s' to '%s' of type '%s'"),
+    INCOMPATIBLE_ASSIGNMENT("Cannot assign a value of type '%s' to '%s' of type '%s'"),
 
-    CALLEE_USED_AS_VALUE("'%s' is a %s and must be called; it cannot be used as a value");
+    CALLEE_USED_AS_VALUE("'%s' is a %s and must be called; it cannot be used as a value"),
+
+    DUPLICATED_METHOD("Method '%s' with this parameter signature is duplicated in class '%s'"),
+    DUPLICATED_FIELD("Field '%s' is duplicated in class '%s'"),
+    DUPLICATED_OPERATOR("Operator '%s' with this parameter signature is duplicated in scope '%s'"),
+    INVALID_OPERATOR_ARITY("Operator '%s' declared in '%s' scope expects %d explicit operand(s), found %d"),
+    INVALID_OVERRIDE("Return type '%s' of callable '%s' is incompatible with inherited return type '%s'");
 
     public static final String TAG = "ANALYZER";
 
     private final String message;
 
-    AnalyzingErrorCode(String message) {
-        this.message = message;
-    }
+    AnalyzingErrorCode(String message) { this.message = message; }
 
-    public String format(Object... args) {
-        return String.format(message, args);
-    }
+    public String format(Object... args) { return String.format(message, args); }
 
-    public String getMessage() {
-        return message;
-    }
+    public String getMessage() { return message; }
 
-    public String getTag() {
-        return TAG;
-    }
+    public String getTag() { return TAG; }
 }

@@ -10,7 +10,7 @@ public abstract class MemberDecl extends Decl {
     public MemberDecl() {}
 
     public MemberDecl(List<Modifier> modifiers,
-                      Identifier name, Position position) {
+            Identifier name, Position position) {
         super(position);
         this.modifiers = modifiers;
         this.name = name;

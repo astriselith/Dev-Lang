@@ -14,11 +14,7 @@ public class ParameterizedSymbol extends Symbol {
 				: Collections.emptyMap();
 	}
 
-	public ClassSymbol getBase() {
-		return base;
-	}
+	public ClassSymbol getBase() { return base; }
 
-	public Map<String, Symbol> getTypeArguments() {
-		return typeArguments;
-	}
+	public Map<String, Symbol> getTypeArguments() { return typeArguments; }
 }

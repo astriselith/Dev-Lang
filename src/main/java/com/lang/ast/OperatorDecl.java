@@ -9,27 +9,26 @@ public class OperatorDecl extends CallableDecl {
     public Operator operator;
     public BlockStmt body;
 
-    public OperatorDecl() {
-    }
+    public OperatorDecl() {}
 
     public OperatorDecl(List<Modifier> modifiers,
-                        int kind, List<ParameterDecl> parameters, Operator operator,
-                        Typed type, BlockStmt body,
-                        List<TypeParameterDecl> typeParameters, Position position) {
+            int kind, List<ParameterDecl> parameters, Operator operator,
+            Typed type, BlockStmt body,
+            List<TypeParameterDecl> typeParameters, Position position) {
         super(modifiers,
-              new Identifier(operator.lexeme, position),
-              type, typeParameters, parameters, position);
+                new Identifier(operator.lexeme, position),
+                type, typeParameters, parameters, position);
         this.kind = kind;
         this.operator = operator;
         this.body = body;
     }
 
-    public boolean isPrefix()  { return kind == Operator.PREFIX; }
-    public boolean isInfix()   { return kind == Operator.INFIX; }
+    public boolean isPrefix() { return kind == Operator.PREFIX; }
+
+    public boolean isInfix() { return kind == Operator.INFIX; }
+
     public boolean isPostfix() { return kind == Operator.POSTFIX; }
 
     @Override
-    public <T> T accept(DeclVisitor<T> visitor) {
-        return visitor.visitOperatorDecl(this);
-    }
+    public <T> T accept(DeclVisitor<T> visitor) { return visitor.visitOperatorDecl(this); }
 }

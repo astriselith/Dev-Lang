@@ -16,19 +16,11 @@ public enum LexingErrorCode {
 
 	private final String message;
 
-	LexingErrorCode(String message) {
-		this.message = message;
-	}
+	LexingErrorCode(String message) { this.message = message; }
 
-	public String format(Object... args) {
-		return String.format(message, args);
-	}
+	public String format(Object... args) { return String.format(message, args); }
 
-	public String getMessage() {
-		return message;
-	}
+	public String getMessage() { return message; }
 
-	public String getTag() {
-		return TAG;
-	}
+	public String getTag() { return TAG; }
 }

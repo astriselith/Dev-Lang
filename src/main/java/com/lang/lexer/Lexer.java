@@ -79,7 +79,6 @@ public class Lexer extends TokenStream {
         }
     }
 
-
     @SuppressWarnings("unused")
     private void update(int n) {
         for (int i = 0; i < n; i++) {
@@ -87,27 +86,19 @@ public class Lexer extends TokenStream {
         }
     }
 
-    private Position position() {
-        return new Position(
-                lastLineCount, lastLineStart, last,
-                currentLineCount, currentLineStart, current);
-    }
+    private Position position() { return new Position(
+            lastLineCount, lastLineStart, last,
+            currentLineCount, currentLineStart, current); }
 
-    private Token undefined(String lexeme) {
-        return Token.of(UNDEFINED, lexeme, position());
-    }
+    private Token undefined(String lexeme) { return Token.of(UNDEFINED, lexeme, position()); }
 
-    private Token eof() {
-        return Token.of(EOF, "", new Position(
-                currentLineCount, currentLineStart, current,
-                currentLineCount, currentLineStart, current));
-    }
+    private Token eof() { return Token.of(EOF, "", new Position(
+            currentLineCount, currentLineStart, current,
+            currentLineCount, currentLineStart, current)); }
 
     @Override
     protected Token fetchNext() {
-        if (eofReached) {
-            return eof();
-        }
+        if (eofReached) { return eof(); }
 
         if (source.isAtEnd()) {
             eofReached = true;
@@ -135,9 +126,7 @@ public class Lexer extends TokenStream {
     private Token scan() {
         int cp = source.peek();
 
-        if (cp == '#') {
-            return comment();
-        }
+        if (cp == '#') { return comment(); }
 
         if (symbols.containsKey(cp)) {
             int type = symbols.get(cp);
@@ -145,17 +134,11 @@ public class Lexer extends TokenStream {
             return Token.of(type, Codepoint.toString(cp), position());
         }
 
-        if (Codepoint.isDigit(cp)) {
-            return number();
-        }
+        if (Codepoint.isDigit(cp)) { return number(); }
 
-        if (Codepoint.isIdentifierStart(cp)) {
-            return identifier();
-        }
+        if (Codepoint.isIdentifierStart(cp)) { return identifier(); }
 
-        if (cp == '"') {
-            return string();
-        }
+        if (cp == '"') { return string(); }
 
         String text = Codepoint.toString(cp);
 
@@ -170,9 +153,7 @@ public class Lexer extends TokenStream {
         while (!source.isAtEnd()) {
             int cp = source.peek();
 
-            if (!Codepoint.isWhitespace(cp)) {
-                break;
-            }
+            if (!Codepoint.isWhitespace(cp)) { break; }
 
             update();
         }
@@ -207,10 +188,8 @@ public class Lexer extends TokenStream {
         String text = builder.toString();
         Position pos = position();
 
-        if (!closed) {
-            unit.addDiagnostic(TAG, Diagnostic.error(pos,
-                    UNTERMINATED_COMMENT.format()));
-        }
+        if (!closed) { unit.addDiagnostic(TAG, Diagnostic.error(pos,
+                UNTERMINATED_COMMENT.format())); }
 
         return Token.of(COMMENT, text, pos);
     }
@@ -221,9 +200,7 @@ public class Lexer extends TokenStream {
         while (!source.isAtEnd()) {
             int cp = source.peek();
 
-            if (!Codepoint.isIdentifier(cp)) {
-                break;
-            }
+            if (!Codepoint.isIdentifier(cp)) { break; }
 
             builder.appendCodePoint(cp);
             update();
@@ -256,13 +233,9 @@ public class Lexer extends TokenStream {
         String text = builder.toString();
         String clean = text.replace("_", "");
 
-        if (clean.matches("^[0-9]+$")) {
-            return Token.of(INT, text, position());
-        }
+        if (clean.matches("^[0-9]+$")) { return Token.of(INT, text, position()); }
 
-        if (clean.matches("^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$")) {
-            return Token.of(FLOAT, text, position());
-        }
+        if (clean.matches("^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$")) { return Token.of(FLOAT, text, position()); }
 
         unit.addDiagnostic(TAG, Diagnostic.error(position(),
                 INVALID_NUMBER.format(text)));
@@ -288,9 +261,7 @@ public class Lexer extends TokenStream {
                 lexeme.append('\\');
                 update();
 
-                if (source.isAtEnd()) {
-                    break;
-                }
+                if (source.isAtEnd()) { break; }
 
                 int next = source.peek();
 
@@ -323,12 +294,8 @@ public class Lexer extends TokenStream {
         return undefined(lexeme.toString());
     }
 
-    public CompilationUnit getCompilationUnit() {
-        return unit;
-    }
+    public CompilationUnit getCompilationUnit() { return unit; }
 
     @Override
-    public void close() throws IOException {
-        source.close();
-    }
+    public void close() throws IOException { source.close(); }
 }

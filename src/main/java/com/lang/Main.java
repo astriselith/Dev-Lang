@@ -29,7 +29,13 @@ public class Main {
     private static final int CONTEXT_LINES = 3;
 
     public static void main(String[] args) throws Exception {
-        runInteractive();
+        if (args.length == 0) {
+            runInteractive();
+        } else {
+            String command = args[0];
+            String[] arguments = Arrays.copyOfRange(args, 1, args.length);
+            dispatch(command, arguments);
+        }
     }
 
     private static void runInteractive() {
@@ -145,17 +151,17 @@ public class Main {
         all.addAll(validUnits);
 
         for (CompilationUnit unit : all) new Register(table, unit).register();
-        for (CompilationUnit unit : all) new Linker(table, unit).link();
+        Linker.linkAll(table, all);
         for (CompilationUnit unit : validUnits) new Analyzer(table, unit).analyze();
 
         Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
         for (CompilationUnit unit : units)
             grouped.computeIfAbsent(unit.getFilePath(), k -> new ArrayList<>())
-                   .addAll(flatten(unit.getDiagnostics()));
+                    .addAll(flatten(unit.getDiagnostics()));
 
         if (stub != null)
             grouped.computeIfAbsent(stub.getFilePath(), k -> new ArrayList<>())
-                   .addAll(flatten(stub.getDiagnostics()));
+                    .addAll(flatten(stub.getDiagnostics()));
 
         String stubPath = stub != null ? stub.getFilePath() : null;
 

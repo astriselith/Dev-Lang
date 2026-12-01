@@ -13,8 +13,7 @@ public class LiteralExpr extends Expr {
 	public int type;
 	public String value;
 
-	public LiteralExpr() {
-	}
+	public LiteralExpr() {}
 
 	public LiteralExpr(int type, String value, Position position) {
 		super(position);
@@ -22,25 +21,15 @@ public class LiteralExpr extends Expr {
 		this.value = value;
 	}
 
-	public boolean isNull() {
-		return type == NULL;
-	}
+	public boolean isNull() { return type == NULL; }
 
-	public boolean isBoolean() {
-		return type == BOOL;
-	}
+	public boolean isBoolean() { return type == BOOL; }
 
-	public boolean isInt() {
-		return type == INT;
-	}
+	public boolean isInt() { return type == INT; }
 
-	public boolean isFloat() {
-		return type == FLOAT;
-	}
+	public boolean isFloat() { return type == FLOAT; }
 
-	public boolean isString() {
-		return type == STRING;
-	}
+	public boolean isString() { return type == STRING; }
 
 	public String getTypeName() {
 		switch (type) {
@@ -60,9 +49,6 @@ public class LiteralExpr extends Expr {
 	}
 
 	@Override
-	public <T> T accept(ExprVisitor<T> visitor) {
-		return visitor.visitLiteralExpr(this);
-	}
+	public <T> T accept(ExprVisitor<T> visitor) { return visitor.visitLiteralExpr(this); }
 
-	
 }

@@ -44,13 +44,9 @@ public class Source extends CodepointStream {
         return new Source(new ByteArrayInputStream(bytes), bytes.length, unit);
     }
 
-    public static Source fromBytes(byte[] bytes, CompilationUnit unit) {
-        return new Source(new ByteArrayInputStream(bytes), bytes.length, unit);
-    }
+    public static Source fromBytes(byte[] bytes, CompilationUnit unit) { return new Source(new ByteArrayInputStream(bytes), bytes.length, unit); }
 
-    public static Source fromStream(InputStream inputStream, long length, CompilationUnit unit) {
-        return new Source(inputStream, length, unit);
-    }
+    public static Source fromStream(InputStream inputStream, long length, CompilationUnit unit) { return new Source(inputStream, length, unit); }
 
     public static Source fromFile(Path path, CompilationUnit unit) throws IOException {
         return new Source(Files.newInputStream(path, StandardOpenOption.READ), Files.size(path), unit);
@@ -79,16 +75,12 @@ public class Source extends CodepointStream {
                     eofReached = true;
                     return;
                 }
-                if (remaining < maxRead) {
-                    maxRead = (int) remaining;
-                }
+                if (remaining < maxRead) { maxRead = (int) remaining; }
             }
             buffer.limit(buffer.position() + maxRead);
             int read = channel.read(buffer);
             buffer.flip();
-            if (read == -1) {
-                eofReached = true;
-            }
+            if (read == -1) { eofReached = true; }
         } catch (IOException e) {
             buffer.limit(0);
             eofReached = true;
@@ -96,15 +88,9 @@ public class Source extends CodepointStream {
     }
 
     private boolean ensureBytesAvailable(int needed) {
-        if (buffer.remaining() >= needed) {
-            return true;
-        }
-        if (eofReached) {
-            return false;
-        }
-        if (length >= 0 && currentByteOffset + needed > length) {
-            return false;
-        }
+        if (buffer.remaining() >= needed) { return true; }
+        if (eofReached) { return false; }
+        if (length >= 0 && currentByteOffset + needed > length) { return false; }
         fillBuffer();
         return buffer.remaining() >= needed;
     }
@@ -112,13 +98,9 @@ public class Source extends CodepointStream {
     @Override
     protected int fetchNext() {
         while (true) {
-            if (length >= 0 && currentByteOffset >= length) {
-                return Codepoint.EOF;
-            }
+            if (length >= 0 && currentByteOffset >= length) { return Codepoint.EOF; }
 
-            if (!ensureBytesAvailable(1)) {
-                return Codepoint.EOF;
-            }
+            if (!ensureBytesAvailable(1)) { return Codepoint.EOF; }
 
             int pos = buffer.position();
             byte firstByte = buffer.get(pos);
@@ -204,9 +186,7 @@ public class Source extends CodepointStream {
                 warn(NULL_BYTE, currentByteOffset);
             } else if (codepoint < 0x20 && !Codepoint.isWhitespace(codepoint)) {
                 warn(CONTROL_CHARACTER, currentByteOffset, codepoint);
-            } else if (codepoint == 0xFFFD) {
-                warn(REPLACEMENT_CHARACTER, currentByteOffset);
-            }
+            } else if (codepoint == 0xFFFD) { warn(REPLACEMENT_CHARACTER, currentByteOffset); }
 
             buffer.position(pos + width);
             currentByteOffset += width;
@@ -215,7 +195,5 @@ public class Source extends CodepointStream {
     }
 
     @Override
-    public void close() throws IOException {
-        channel.close();
-    }
+    public void close() throws IOException { channel.close(); }
 }

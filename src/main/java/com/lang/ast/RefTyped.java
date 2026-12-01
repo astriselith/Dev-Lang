@@ -14,12 +14,8 @@ public class RefTyped extends Typed {
     }
 
     @Override
-    public String getName() {
-        return name != null ? name.source : "";
-    }
+    public String getName() { return name != null ? name.source : ""; }
 
     @Override
-    public String getSignature() {
-        return getName();
-    }
+    public String getSignature() { return getName(); }
 }

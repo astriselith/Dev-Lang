@@ -12,9 +12,7 @@ public class SymbolScope {
     private final Map<String, Symbol> locals;
     private final String name;
 
-    public SymbolScope(String name) {
-        this(name, null);
-    }
+    public SymbolScope(String name) { this(name, null); }
 
     public SymbolScope(String name, SymbolScope parent) {
         this.name = name;
@@ -22,55 +20,33 @@ public class SymbolScope {
         this.locals = new LinkedHashMap<>();
     }
 
-    public String getName() {
-        return name;
-    }
+    public String getName() { return name; }
 
-    public SymbolScope getParent() {
-        return parent;
-    }
+    public SymbolScope getParent() { return parent; }
 
-    public void putLocal(String name, Symbol symbol) {
-        locals.put(name, symbol);
-    }
+    public void putLocal(String name, Symbol symbol) { locals.put(name, symbol); }
 
-    public Symbol getLocal(String name) {
-        return locals.get(name);
-    }
+    public Symbol getLocal(String name) { return locals.get(name); }
 
-    public boolean hasLocal(String name) {
-        return locals.containsKey(name);
-    }
+    public boolean hasLocal(String name) { return locals.containsKey(name); }
 
     public Symbol resolveLocal(String name) {
         Symbol symbol = locals.get(name);
-        if (symbol != null) {
-            return symbol;
-        }
-        if (parent != null) {
-            return parent.resolveLocal(name);
-        }
+        if (symbol != null) { return symbol; }
+        if (parent != null) { return parent.resolveLocal(name); }
         return null;
     }
 
     public Symbol resolve(String name) {
         Symbol symbol = locals.get(name);
-        if (symbol != null) {
-            return symbol;
-        }
-        if (parent != null) {
-            return parent.resolve(name);
-        }
+        if (symbol != null) { return symbol; }
+        if (parent != null) { return parent.resolve(name); }
         return null;
     }
 
-    public Map<String, Symbol> getLocals() {
-        return new LinkedHashMap<>(locals);
-    }
+    public Map<String, Symbol> getLocals() { return new LinkedHashMap<>(locals); }
 
-    public SymbolScope child(String name) {
-        return new SymbolScope(name, this);
-    }
+    public SymbolScope child(String name) { return new SymbolScope(name, this); }
 
     public SymbolScope shallowCopy() {
         List<SymbolScope> chain = new ArrayList<>();
@@ -86,9 +62,7 @@ public class SymbolScope {
             SymbolScope level = chain.get(i);
             Map<String, Symbol> kept = new LinkedHashMap<>();
             for (Map.Entry<String, Symbol> entry : level.locals.entrySet()) {
-                if (!shadowed.contains(entry.getKey())) {
-                    kept.put(entry.getKey(), entry.getValue());
-                }
+                if (!shadowed.contains(entry.getKey())) { kept.put(entry.getKey(), entry.getValue()); }
             }
             keptPerLevel.add(kept);
             shadowed.addAll(level.locals.keySet());
@@ -101,9 +75,7 @@ public class SymbolScope {
             SymbolScope copy = new SymbolScope(original.name, parentCopy);
             copy.locals.putAll(keptPerLevel.get(i));
             parentCopy = copy;
-            if (i == 0) {
-                result = copy;
-            }
+            if (i == 0) { result = copy; }
         }
         return result;
     }
@@ -135,9 +107,7 @@ public class SymbolScope {
             SymbolScope copy = new SymbolScope(original.name, parentCopy);
             copy.locals.putAll(original.locals);
             parentCopy = copy;
-            if (i == 0) {
-                result = copy;
-            }
+            if (i == 0) { result = copy; }
         }
         return result;
     }
@@ -153,9 +123,7 @@ public class SymbolScope {
     }
 
     @Override
-    public String toString() {
-        return "Scope{" + name +
-                ", locals=" + locals.keySet() +
-                "}";
-    }
+    public String toString() { return "Scope{" + name +
+            ", locals=" + locals.keySet() +
+            "}"; }
 }

@@ -8,8 +8,7 @@ public class TypeParameterDecl extends Decl {
 	public Identifier name;
 	public List<Typed> bounds;
 
-	public TypeParameterDecl() {
-	}
+	public TypeParameterDecl() {}
 
 	public TypeParameterDecl(Identifier name, List<Typed> bounds,
 			Position position) {
@@ -19,8 +18,6 @@ public class TypeParameterDecl extends Decl {
 	}
 
 	@Override
-	public <T> T accept(DeclVisitor<T> visitor) {
-		return visitor.visitTypeParameterDecl(this);
-	}
+	public <T> T accept(DeclVisitor<T> visitor) { return visitor.visitTypeParameterDecl(this); }
 
 }

@@ -11,11 +11,10 @@ public class OperatorExpr extends Expr {
     public Operator operator;
     public List<Typed> typeArguments;
 
-    public OperatorExpr() {
-    }
+    public OperatorExpr() {}
 
     public OperatorExpr(int kind, List<Expr> operands, Operator operator,
-                        List<Typed> typeArguments, Position position) {
+            List<Typed> typeArguments, Position position) {
         super(position);
         this.kind = kind;
         this.operands = operands != null ? operands : List.of();
@@ -23,16 +22,13 @@ public class OperatorExpr extends Expr {
         this.typeArguments = typeArguments;
     }
 
-    public boolean isPrefix()  { return kind == Operator.PREFIX;  }
-    public boolean isInfix()   { return kind == Operator.INFIX;   }
+    public boolean isPrefix() { return kind == Operator.PREFIX; }
+
+    public boolean isInfix() { return kind == Operator.INFIX; }
+
     public boolean isPostfix() { return kind == Operator.POSTFIX; }
-    public boolean isUnary()   { return isPrefix() || isPostfix(); }
-    public boolean isBinary()  { return isInfix(); }
 
     @Override
-    public <T> T accept(ExprVisitor<T> visitor) {
-        return visitor.visitOperatorExpr(this);
-    }
+    public <T> T accept(ExprVisitor<T> visitor) { return visitor.visitOperatorExpr(this); }
 
-    
 }

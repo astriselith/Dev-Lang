@@ -7,8 +7,7 @@ public class LetStmt extends Stmt {
 	public Typed type;
 	public Expr value;
 
-	public LetStmt() {
-	}
+	public LetStmt() {}
 
 	public LetStmt(Identifier name, Typed type, Expr value, Position position) {
 		super(position);
@@ -16,4 +15,8 @@ public class LetStmt extends Stmt {
 		this.type = type;
 		this.value = value;
 	}
+
+	@Override
+	public <T> T accept(StmtVisitor<T> visitor) { return visitor.visitLetStmt(this); }
+
 }

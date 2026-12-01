@@ -9,8 +9,7 @@ public class CallExpr extends Expr {
 	public List<Typed> typeArguments;
 	public List<Expr> arguments;
 
-	public CallExpr() {
-	}
+	public CallExpr() {}
 
 	public CallExpr(Expr callee, List<Typed> typeArguments, List<Expr> arguments, Position position) {
 		super(position);
@@ -20,7 +19,5 @@ public class CallExpr extends Expr {
 	}
 
 	@Override
-	public <T> T accept(ExprVisitor<T> visitor) {
-		return visitor.visitCallExpr(this);
-	}
+	public <T> T accept(ExprVisitor<T> visitor) { return visitor.visitCallExpr(this); }
 }

@@ -45,7 +45,7 @@ public class Token implements Positioned {
             DOLLAR = 80,
             AT = 81,
             TILDE = 82,
-            
+
             COMMENT = 90;
 
     public static final Token EMPTY = new Token(UNDEFINED, "", Position.UNKNOWN);
@@ -60,21 +60,17 @@ public class Token implements Positioned {
         this.position = position;
     }
 
-    public static Token of(int type, String lexeme, Position position) {
-        return new Token(type, lexeme, position);
-    }
+    public static Token of(int type, String lexeme, Position position) { return new Token(type, lexeme, position); }
 
-    public static Token of(int type, String lexeme) {
-        return new Token(type, lexeme, Position.ZERO);
-    }
+    public static Token of(int type, String lexeme) { return new Token(type, lexeme, Position.ZERO); }
 
-    public static Token of(int type) {
-        return new Token(type, "", Position.ZERO);
-    }
+    public static Token of(int type) { return new Token(type, "", Position.ZERO); }
 
-    public Position getPosition() {
-        return position;
-    }
+    @Override
+    public void setPosition(Position position) { throw new IllegalStateException("Cannot modify position in Token"); }
+
+    @Override
+    public Position getPosition() { return position; }
 
     public boolean is(int... types) {
         for (int t : types)
@@ -83,15 +79,11 @@ public class Token implements Positioned {
         return false;
     }
 
-    public boolean typeEquals(int type) {
-        return this.type == type;
-    }
+    public boolean typeEquals(int type) { return this.type == type; }
 
-    public boolean lexemeEquals(String lexeme) {
-        return lexeme != null && lexeme.equals(this.lexeme);
-    }
+    public boolean lexemeEquals(String lexeme) { return lexeme != null && lexeme.equals(this.lexeme); }
 
-    @Override 
+    @Override
     public boolean equals(Object obj) {
         if (this == obj) return true;
         if (obj == null || getClass() != obj.getClass()) return false;
@@ -100,9 +92,7 @@ public class Token implements Positioned {
     }
 
     @Override
-    public String toString() {
-        return typeName(type) + " '" + lexeme + "' " + position;
-    }
+    public String toString() { return typeName(type) + " '" + lexeme + "' " + position; }
 
     public static String typeName(int type) {
         switch (type) {

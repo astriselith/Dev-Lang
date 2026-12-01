@@ -12,14 +12,10 @@ public abstract class CodepointStream {
     private int tail = -1;
     private int eof = -1;
 
-    protected CodepointStream() {
-        this(10);
-    }
+    protected CodepointStream() { this(10); }
 
     protected CodepointStream(int window) {
-        if (window <= 0) {
-            throw new IllegalArgumentException("window must be > 0");
-        }
+        if (window <= 0) { throw new IllegalArgumentException("window must be > 0"); }
         this.window = Math.max(window, 3);
         this.buffer = new int[(this.window * 2) + 1];
     }
@@ -33,9 +29,7 @@ public abstract class CodepointStream {
             int start = Math.max(0, head - window);
             int keep = tail - start + 1;
 
-            if (keep > 0) {
-                System.arraycopy(buffer, start, buffer, 0, keep);
-            }
+            if (keep > 0) { System.arraycopy(buffer, start, buffer, 0, keep); }
 
             head -= start;
             tail -= start;
@@ -66,15 +60,11 @@ public abstract class CodepointStream {
 
         int target = head + index;
 
-        if (target < 0) {
-            throw new IndexOutOfBoundsException(
-                    "Index " + target + " is negative (outside history).");
-        }
+        if (target < 0) { throw new IndexOutOfBoundsException(
+                "Index " + target + " is negative (outside history)."); }
 
         if (target > tail) {
-            if (eof >= 0) {
-                return Codepoint.EOF;
-            }
+            if (eof >= 0) { return Codepoint.EOF; }
             throw new IndexOutOfBoundsException(
                     "Index " + target + " not yet loaded or out of bounds. Tail: " + tail);
         }
@@ -82,9 +72,7 @@ public abstract class CodepointStream {
         return buffer[target];
     }
 
-    public int peek() {
-        return offset(0);
-    }
+    public int peek() { return offset(0); }
 
     protected int peekIndex(int index) {
         try {
@@ -96,27 +84,19 @@ public abstract class CodepointStream {
 
     public int advance() {
         int current = offset(0);
-        if (current != Codepoint.EOF) {
-            head++;
-        }
+        if (current != Codepoint.EOF) { head++; }
         return current;
     }
 
     public boolean isAtEnd() {
         maintainWindow();
-        if (eof >= 0 && head >= eof) {
-            return true;
-        }
+        if (eof >= 0 && head >= eof) { return true; }
         return head > tail;
     }
 
-    public boolean check(int value) {
-        return peek() == value;
-    }
+    public boolean check(int value) { return peek() == value; }
 
-    public boolean checkIndex(int index, int value) {
-        return peekIndex(index) == value;
-    }
+    public boolean checkIndex(int index, int value) { return peekIndex(index) == value; }
 
     public boolean checkAny(int... values) {
         if (values == null || values.length == 0) return false;
@@ -179,17 +159,11 @@ public abstract class CodepointStream {
         return true;
     }
 
-    public int getHead() {
-        return head;
-    }
+    public int getHead() { return head; }
 
-    public int getTail() {
-        return tail;
-    }
+    public int getTail() { return tail; }
 
-    public int getSize() {
-        return buffer.length;
-    }
+    public int getSize() { return buffer.length; }
 
     public void reset() {
         Arrays.fill(buffer, 0);

@@ -7,8 +7,7 @@ public class IfStmt extends Stmt {
 	public Stmt thenBranch;
 	public Stmt elseBranch;
 
-	public IfStmt() {
-	}
+	public IfStmt() {}
 
 	public IfStmt(Expr condition, Stmt thenBranch, Stmt elseBranch, Position position) {
 		super(position);
@@ -16,4 +15,8 @@ public class IfStmt extends Stmt {
 		this.thenBranch = thenBranch;
 		this.elseBranch = elseBranch;
 	}
+
+	@Override
+	public <T> T accept(StmtVisitor<T> visitor) { return visitor.visitIfStmt(this); }
+
 }

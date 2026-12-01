@@ -19,19 +19,11 @@ public enum SourceErrorCode {
 
     private final String message;
 
-    SourceErrorCode(String message) {
-        this.message = message;
-    }
+    SourceErrorCode(String message) { this.message = message; }
 
-    public String format(Object... args) {
-        return String.format(message, args);
-    }
+    public String format(Object... args) { return String.format(message, args); }
 
-    public String getMessage() {
-        return message;
-    }
+    public String getMessage() { return message; }
 
-    public String getTag() {
-        return TAG;
-    }
+    public String getTag() { return TAG; }
 }
