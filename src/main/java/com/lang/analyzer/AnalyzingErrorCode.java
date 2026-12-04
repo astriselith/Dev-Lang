@@ -11,14 +11,21 @@ public enum AnalyzingErrorCode {
 
     MEMBER_ACCESS_ON_NON_CLASS("Cannot access member on non-class type '%s'"),
     NOT_CALLABLE("Symbol of type '%s' is not callable"),
+    AMBIGUOUS_MEMBER("Member '%s' is ambiguous between '%s' and '%s'"),
 
     CONDITION_MUST_BE_BOOL("Condition must be Bool, found '%s'"),
     RETURN_TYPE_MISMATCH("Return type mismatch: expected '%s', found '%s'"),
 
     INCOMPATIBLE_VARIABLE_INITIALIZER("Initializer of variable '%s' has type '%s' but '%s' was expected"),
+    NULLABLE_VALUE_FOR_NONNULL("Nullable value cannot be assigned to nonnull '%s'"),
     ARGUMENT_TYPE_MISMATCH("Argument of type '%s' is not assignable to parameter '%s' of type '%s'"),
     TOO_MANY_ARGUMENTS("Too many arguments in call"),
     MISSING_ARGUMENT("Missing argument for parameter '%s'"),
+    METHOD_ARITY_MISMATCH("No overload of method '%s' accepts %d argument(s). Did you mean %s?"),
+    TYPE_ARGUMENT_COUNT_MISMATCH("Callable '%s' expects %d type argument(s), found %d"),
+    TYPE_ARGUMENT_BOUND_MISMATCH("Type argument '%s' does not satisfy bound '%s' for '%s'"),
+    CANNOT_INFER_TYPE_ARGUMENT("Could not infer type argument for '%s' in call to '%s'"),
+    UNRESOLVED_TYPE_ARGUMENT("Type argument '%s' could not be resolved"),
 
     UNRESOLVED_OPERATOR("Operator '%s' with %d operand(s) could not be resolved"),
     INACCESSIBLE_MEMBER("Member '%s' is private in class '%s'"),
@@ -30,8 +37,8 @@ public enum AnalyzingErrorCode {
 
     CALLEE_USED_AS_VALUE("'%s' is a %s and must be called; it cannot be used as a value"),
 
-    DUPLICATED_METHOD("Method '%s' with this parameter signature is duplicated in class '%s'"),
-    DUPLICATED_FIELD("Field '%s' is duplicated in class '%s'"),
+    DUPLICATED_METHOD("Method '%s' with this parameter signature is duplicated in scope '%s'"),
+    DUPLICATED_FIELD("Field '%s' is duplicated in scope '%s'"),
     DUPLICATED_OPERATOR("Operator '%s' with this parameter signature is duplicated in scope '%s'"),
     INVALID_OPERATOR_ARITY("Operator '%s' declared in '%s' scope expects %d explicit operand(s), found %d"),
     INVALID_OVERRIDE("Return type '%s' of callable '%s' is incompatible with inherited return type '%s'");

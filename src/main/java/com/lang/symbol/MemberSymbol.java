@@ -16,6 +16,12 @@ public abstract class MemberSymbol extends Symbol {
 
     public boolean hasModifier(int type) { return modifiers != null && modifiers.stream().anyMatch(m -> m.type == type); }
 
+    public boolean isPublic() { return !hasModifier(Modifier.PRIVATE); }
+
+    public boolean isNonnull() { return hasModifier(Modifier.NONNULL); }
+
+    public boolean isNullable() { return !isNonnull(); }
+
     public List<Modifier> getModifiers() { return modifiers; }
 
     public void setDeclaringClass(ClassSymbol declaringClass) { this.declaringClass = declaringClass; }

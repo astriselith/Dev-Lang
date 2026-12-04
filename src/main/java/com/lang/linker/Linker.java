@@ -26,13 +26,15 @@ public class Linker implements DeclVisitor<Void> {
 
     public static void linkAll(SymbolTable table, List<CompilationUnit> units) {
         for (CompilationUnit unit : units)
-            new Linker(table, unit).linkDeclarations();
+            new Linker(table, unit).link();
     }
 
-    public void link() { linkDeclarations(); }
-
-    private void linkDeclarations() {
+    public void link() {
         for (ClassDecl declaration : unit.getClasses())
+            declaration.accept(this);
+        for (FieldDecl declaration : unit.getFields())
+            declaration.accept(this);
+        for (MethodDecl declaration : unit.getMethods())
             declaration.accept(this);
         for (OperatorDecl declaration : unit.getOperators())
             declaration.accept(this);

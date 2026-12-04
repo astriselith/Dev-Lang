@@ -52,6 +52,42 @@ public class Source extends CodepointStream {
         return new Source(Files.newInputStream(path, StandardOpenOption.READ), Files.size(path), unit);
     }
 
+    private int read() {
+        if (!ensureBytesAvailable(1)) {
+            return -1;
+        }
+        currentByteOffset++;
+        return Byte.toUnsignedInt(buffer.get());
+    }
+
+    private int read(byte[] out) {
+        if (out == null) {
+            throw new NullPointerException("out");
+        }
+        if (out.length == 0) {
+            return 0;
+        }
+
+        ensureBytesAvailable(out.length);
+        int bytesRead = Math.min(out.length, buffer.remaining());
+        if (bytesRead == 0) {
+            return -1;
+        }
+
+        buffer.get(out, 0, bytesRead);
+        currentByteOffset += bytesRead;
+        return bytesRead;
+    }
+
+    private void unread(int count) {
+        if (count < 0 || count > buffer.position()) {
+            throw new IllegalArgumentException("count exceeds bytes read from the buffer");
+        }
+
+        buffer.position(buffer.position() - count);
+        currentByteOffset -= count;
+    }
+
     private void err(SourceErrorCode code, long byteOffset, Object... args) {
         if (unit == null) return;
         unit.addDiagnostic(TAG, Diagnostic.error(null,
@@ -89,9 +125,14 @@ public class Source extends CodepointStream {
 
     private boolean ensureBytesAvailable(int needed) {
         if (buffer.remaining() >= needed) { return true; }
-        if (eofReached) { return false; }
         if (length >= 0 && currentByteOffset + needed > length) { return false; }
-        fillBuffer();
+        while (!eofReached && buffer.remaining() < needed) {
+            int previousRemaining = buffer.remaining();
+            fillBuffer();
+            if (buffer.remaining() <= previousRemaining) {
+                break;
+            }
+        }
         return buffer.remaining() >= needed;
     }
 
@@ -100,96 +141,74 @@ public class Source extends CodepointStream {
         while (true) {
             if (length >= 0 && currentByteOffset >= length) { return Codepoint.EOF; }
 
-            if (!ensureBytesAvailable(1)) { return Codepoint.EOF; }
-
-            int pos = buffer.position();
-            byte firstByte = buffer.get(pos);
-            int width = Codepoint.width(firstByte);
+            long byteOffset = currentByteOffset;
+            int firstByte = read();
+            if (firstByte == -1) { return Codepoint.EOF; }
+            int width = Codepoint.width((byte) firstByte);
 
             if (width == 0) {
-                err(INVALID_LEADING_BYTE, currentByteOffset);
-                buffer.position(pos + 1);
-                currentByteOffset += 1;
+                err(INVALID_LEADING_BYTE, byteOffset);
                 continue;
             }
 
-            if (length >= 0 && currentByteOffset + width > length) {
-                err(TRUNCATED_SEQUENCE, currentByteOffset);
-                buffer.position(buffer.limit());
-                currentByteOffset += buffer.remaining();
+            byte[] continuation = new byte[width - 1];
+            int continuationRead = read(continuation);
+            if (continuationRead != continuation.length) {
+                err(TRUNCATED_SEQUENCE, byteOffset);
                 return Codepoint.EOF;
             }
 
-            if (!ensureBytesAvailable(width)) {
-                err(TRUNCATED_SEQUENCE, currentByteOffset);
-                buffer.position(buffer.limit());
-                currentByteOffset += buffer.remaining();
-                return Codepoint.EOF;
-            }
+            int codepoint = firstByte;
+            boolean invalid = false;
 
-            int codepoint;
-            if (width == 1) {
-                codepoint = Codepoint.fromByte(firstByte);
-            } else {
+            if (width > 1) {
                 int mask = Codepoint.mask(width);
                 codepoint = (firstByte & mask) << (6 * (width - 1));
-                boolean invalid = false;
 
-                for (int i = 1; i < width; i++) {
-                    byte b = buffer.get(pos + i);
+                for (int i = 0; i < continuation.length; i++) {
+                    byte b = continuation[i];
                     if (!Codepoint.isContinuation(b)) {
                         invalid = true;
                         break;
                     }
-                    codepoint |= (b & 0x3F) << (6 * (width - 1 - i));
+                    codepoint |= (b & 0x3F) << (6 * (width - 2 - i));
                 }
+            }
 
-                if (invalid) {
-                    err(INVALID_CONTINUATION, currentByteOffset);
-                    buffer.position(pos + 1);
-                    currentByteOffset += 1;
-                    continue;
-                }
+            if (invalid) {
+                err(INVALID_CONTINUATION, byteOffset);
+                unread(continuation.length);
+                continue;
             }
 
             int minValue = Codepoint.minValue(width);
 
             if (codepoint < minValue) {
-                err(OVERLONG_ENCODING, currentByteOffset);
-                buffer.position(pos + width);
-                currentByteOffset += width;
+                err(OVERLONG_ENCODING, byteOffset);
                 continue;
             }
 
             if (Codepoint.isSurrogate(codepoint)) {
-                err(SURROGATE_CODEPOINT, currentByteOffset, codepoint);
-                buffer.position(pos + width);
-                currentByteOffset += width;
+                err(SURROGATE_CODEPOINT, byteOffset, codepoint);
                 continue;
             }
 
             if (!Codepoint.isValid(codepoint)) {
-                err(OUT_OF_RANGE_CODEPOINT, currentByteOffset, codepoint);
-                buffer.position(pos + width);
-                currentByteOffset += width;
+                err(OUT_OF_RANGE_CODEPOINT, byteOffset, codepoint);
                 continue;
             }
 
-            if (codepoint == 0xFEFF && currentByteOffset == 0) {
-                warn(BOM_PRESENT, currentByteOffset);
-                buffer.position(pos + width);
-                currentByteOffset += width;
+            if (codepoint == 0xFEFF && byteOffset == 0) {
+                warn(BOM_PRESENT, byteOffset);
                 continue;
             }
 
             if (codepoint == Codepoint.EMPTY) {
-                warn(NULL_BYTE, currentByteOffset);
+                warn(NULL_BYTE, byteOffset);
             } else if (codepoint < 0x20 && !Codepoint.isWhitespace(codepoint)) {
-                warn(CONTROL_CHARACTER, currentByteOffset, codepoint);
-            } else if (codepoint == 0xFFFD) { warn(REPLACEMENT_CHARACTER, currentByteOffset); }
+                warn(CONTROL_CHARACTER, byteOffset, codepoint);
+            } else if (codepoint == 0xFFFD) { warn(REPLACEMENT_CHARACTER, byteOffset); }
 
-            buffer.position(pos + width);
-            currentByteOffset += width;
             return codepoint;
         }
     }

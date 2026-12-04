@@ -8,6 +8,8 @@ import com.lang.unit.CompilationUnit;
 import com.lang.util.Diagnostic;
 import com.lang.util.Positioned;
 
+import java.util.List;
+
 public class Register implements DeclVisitor<Void> {
     private final SymbolTable table;
     private final CompilationUnit unit;
@@ -24,6 +26,10 @@ public class Register implements DeclVisitor<Void> {
     public void register() {
         for (ClassDecl declaration : unit.getClasses())
             declaration.accept(this);
+        for (FieldDecl declaration : unit.getFields())
+            declaration.accept(this);
+        for (MethodDecl declaration : unit.getMethods())
+            declaration.accept(this);
         for (OperatorDecl declaration : unit.getOperators())
             declaration.accept(this);
     }
@@ -31,8 +37,22 @@ public class Register implements DeclVisitor<Void> {
     private void error(Positioned node, String message) { unit.addDiagnostic(TAG, Diagnostic.error(
             node != null ? node.getPosition() : null, message)); }
 
+    private void validateModifiers(Positioned declaration, List<Modifier> modifiers) {
+        if (modifiers == null)
+            return;
+        boolean hasPublic = modifiers.stream().anyMatch(Modifier::isPublic);
+        boolean hasPrivate = modifiers.stream().anyMatch(Modifier::isPrivate);
+        boolean hasNonnull = modifiers.stream().anyMatch(Modifier::isNonnull);
+        boolean hasNullable = modifiers.stream().anyMatch(Modifier::isNullable);
+        if (hasPublic && hasPrivate)
+            error(declaration, CONFLICTING_MODIFIERS.format("public", "private"));
+        if (hasNonnull && hasNullable)
+            error(declaration, CONFLICTING_MODIFIERS.format("nonnull", "nullable"));
+    }
+
     @Override
     public Void visitClassDecl(ClassDecl declaration) {
+        validateModifiers(declaration, declaration.modifiers);
         String name = declaration.name.source;
         if (table.hasClass(name)) {
             error(declaration, REDEFINED_CLASS.format(name));
@@ -109,15 +129,18 @@ public class Register implements DeclVisitor<Void> {
 
     @Override
     public Void visitFieldDecl(FieldDecl declaration) {
-        if (currentClass == null)
-            return null;
+        validateModifiers(declaration, declaration.modifiers);
         String name = declaration.name.source;
 
         FieldSymbol symbol = new FieldSymbol(name);
         symbol.node = declaration;
-        symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
-        currentClass.addDeclaredField(symbol);
+        if (currentClass != null) {
+            symbol.setDeclaringClass(currentClass);
+            currentClass.addDeclaredField(symbol);
+        } else {
+            table.addField(symbol);
+        }
         declaration.symbol = symbol;
 
         FieldSymbol previousVariable = currentVariable;
@@ -129,15 +152,18 @@ public class Register implements DeclVisitor<Void> {
 
     @Override
     public Void visitMethodDecl(MethodDecl declaration) {
-        if (currentClass == null)
-            return null;
+        validateModifiers(declaration, declaration.modifiers);
         String name = declaration.name.source;
 
         MethodSymbol symbol = new MethodSymbol(name);
         symbol.node = declaration;
-        symbol.setDeclaringClass(currentClass);
         symbol.setModifiers(declaration.modifiers);
-        currentClass.addDeclaredMethod(symbol);
+        if (currentClass != null) {
+            symbol.setDeclaringClass(currentClass);
+            currentClass.addDeclaredMethod(symbol);
+        } else {
+            table.addMethod(symbol);
+        }
         declaration.symbol = symbol;
 
         bindCallable(declaration, symbol);
@@ -146,6 +172,7 @@ public class Register implements DeclVisitor<Void> {
 
     @Override
     public Void visitOperatorDecl(OperatorDecl declaration) {
+        validateModifiers(declaration, declaration.modifiers);
         OperatorSymbol symbol = new OperatorSymbol(declaration.kind, declaration.operator);
         symbol.node = declaration;
         symbol.setModifiers(declaration.modifiers);

@@ -1,0 +1,184 @@
+class Box::<T>(value: T) {
+    method get(): T {
+        return value;
+    };
+};
+
+field textBox: Box::<String>;
+
+method asStringfiable::<T: Stringfiable>(value: T): Stringfiable {
+    return value;
+};
+
+method useBoundedIdentity(): Stringfiable {
+    return asStringfiable::<Int>(1);
+};
+
+method identity::<T>(value: T): T {
+    return value;
+};
+
+method useIdentity(): Int {
+    return identity::<Int>(1);
+};
+
+method useInferredIdentity(): Int {
+    return identity(1);
+};
+
+method useBox(): Int {
+    let box: Box::<Int> -> Box::<Int>(1);
+    return box.get();
+};
+
+method useInferredBox(): Int {
+    let box -> Box(1);
+    return box.get();
+};
+
+method useGenericAssignment(): Int {
+    let value: Int -> 0;
+    value = 1;
+    return value;
+};
+
+method useNullAsReference(): String {
+    return null;
+};
+
+nonnull class NonNullModifierType() {
+    nonnull field requiredText: String;
+    nullable field optionalText: String;
+
+    nonnull method getRequiredText(): String {
+        return "required";
+    };
+
+    nullable method getOptionalText(): String {
+        return null;
+    };
+
+    nonnull operator infix +(right: Int): String {
+        return "operator";
+    };
+};
+
+class DefaultModifierType() {
+    field optionalText: String;
+
+    method optionalResult(): String {
+        return null;
+    };
+};
+
+class FirstShadowSource() {
+    field shadowedValue: Int -> 1;
+    method choose(value: Int): Any;
+};
+
+class SecondShadowSource() {
+    field shadowedValue: String -> "parent";
+    method choose(value: Int): Any;
+};
+
+class ShadowsSuperMembers() : FirstShadowSource() & SecondShadowSource() {
+    field shadowedValue: String -> "child";
+
+    method choose(value: Int): String {
+        return "child";
+    };
+
+    method accessThisField(): String {
+        return this.shadowedValue;
+    };
+
+    method accessThisMethod(): String {
+        return this.choose(1);
+    };
+
+    method accessUnqualifiedField(): String {
+        return shadowedValue;
+    };
+
+    method accessUnqualifiedMethod(): String {
+        return choose(1);
+    };
+
+    method accessByClassName(): String {
+        return ShadowsSuperMembers.shadowedValue;
+    };
+
+    method accessInheritedMemberByClassName(): Int {
+        return FirstShadowSource.shadowedValue;
+    };
+};
+
+class RootShadowSource() {
+    field depthValue: Int -> 1;
+
+    method depthMethod(): Int {
+        return 1;
+    };
+};
+
+class MiddleShadowSource() : RootShadowSource() {
+    field depthValue: String -> "middle";
+
+    method depthMethod(): Int {
+        return 2;
+    };
+};
+
+class DeepShadowSource() : MiddleShadowSource() {
+    field depthValue: Bool -> true;
+
+    method depthMethod(): Int {
+        return 3;
+    };
+
+    method accessRootField(): Int {
+        return RootShadowSource.depthValue;
+    };
+
+    method accessMiddleField(): String {
+        return MiddleShadowSource.depthValue;
+    };
+
+    method accessOwnField(): Bool {
+        return DeepShadowSource.depthValue;
+    };
+
+    method accessRootMethod(): Int {
+        return RootShadowSource.depthMethod();
+    };
+
+    method accessMiddleMethod(): Int {
+        return MiddleShadowSource.depthMethod();
+    };
+
+    method accessOwnMethod(): Int {
+        return DeepShadowSource.depthMethod();
+    };
+};
+
+class GenericAncestor::<T>() {
+    field payload: T;
+
+    method getPayload(): T {
+        return payload;
+    };
+};
+
+class GenericMiddle() : GenericAncestor::<String>();
+
+class GenericLeaf() : GenericMiddle();
+
+method genericAncestorField(): String {
+    let value: GenericLeaf -> GenericLeaf();
+    return value.payload;
+};
+
+method genericAncestorMethod(): String {
+    let value: GenericLeaf -> GenericLeaf();
+    return value.getPayload();
+};

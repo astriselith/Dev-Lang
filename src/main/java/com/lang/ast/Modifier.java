@@ -6,12 +6,15 @@ public class Modifier extends Node {
 
     public static final int PUBLIC = 1 << 0;
     public static final int PRIVATE = 1 << 1;
+    public static final int NONNULL = 1 << 2;
+    public static final int NULLABLE = 1 << 3;
 
-    public static final int ALL = PUBLIC | PRIVATE;
+    public static final int ALL = PUBLIC | PRIVATE | NONNULL | NULLABLE;
     public static final int VISIBILITY = PUBLIC | PRIVATE;
+    public static final int NULLABILITY = NONNULL | NULLABLE;
 
-    private static final int[] TYPES = { PUBLIC, PRIVATE };
-    private static final String[] NAMES = { "public", "private" };
+    private static final int[] TYPES = { PUBLIC, PRIVATE, NONNULL, NULLABLE };
+    private static final String[] NAMES = { "public", "private", "nonnull", "nullable" };
 
     public int type;
 
@@ -30,13 +33,24 @@ public class Modifier extends Node {
 
     public boolean isPrivate() { return (type & PRIVATE) != 0; }
 
+    public static boolean isNonnull(int type) { return (type & NONNULL) != 0; }
+
+    public boolean isNonnull() { return (type & NONNULL) != 0; }
+
+    public static boolean isNullable(int type) { return (type & NULLABLE) != 0; }
+
+    public boolean isNullable() { return (type & NULLABLE) != 0; }
+
     public static boolean has(int type, int flag) { return (type & flag) != 0; }
 
     public boolean has(int flag) { return (type & flag) != 0; }
 
     public boolean isValid() { return (type & ~ALL) == 0; }
 
-    public boolean hasConflict() { return (type & VISIBILITY) == VISIBILITY; }
+    public boolean hasConflict() {
+        return (type & VISIBILITY) == VISIBILITY
+                || (type & NULLABILITY) == NULLABILITY;
+    }
 
     public static String name(int type) {
         for (int i = 0; i < TYPES.length; i++)

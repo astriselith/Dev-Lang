@@ -34,7 +34,7 @@ public class LiteralExpr extends Expr {
 	public String getTypeName() {
 		switch (type) {
 			case NULL:
-				return "Null";
+				return "Void";
 			case BOOL:
 				return "Bool";
 			case INT:

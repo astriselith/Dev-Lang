@@ -3,19 +3,18 @@ class Any() {
 };
 
 class Void();
-class Null();
 
-class Bool() : Stringfiable() {
+nonnull class Bool() : Stringfiable() {
     operator prefix !(): Bool;
     operator infix &&(right: Bool): Bool;
     operator infix ||(right: Bool): Bool;
     operator infix ==(right: Bool): Bool;
     operator infix !=(right: Bool): Bool;
 
-    method stringfy(): String;
+    nonnull method stringfy(): String;
 };
 
-class Int() : Stringfiable() {
+nonnull class Int() : Stringfiable() {
     operator infix +(right: Int): Int;
     operator infix -(right: Int): Int;
     operator infix *(right: Int): Int;
@@ -34,10 +33,10 @@ class Int() : Stringfiable() {
     operator infix >=(right: Int): Bool;
 
     method toFloat(): Float;
-    method stringfy(): String;
+    nonnull method stringfy(): String;
 };
 
-class Float() : Stringfiable() {
+nonnull class Float() : Stringfiable() {
     operator infix +(right: Float): Float;
     operator infix -(right: Float): Float;
     operator infix *(right: Float): Float;
@@ -54,17 +53,17 @@ class Float() : Stringfiable() {
     operator infix >=(right: Float): Bool;
 
     method toInt(): Int;
-    method stringfy(): String;
+    nonnull method stringfy(): String;
 };
 
 class String() : Stringfiable() {
-    operator infix +(right: Stringfiable): String;
+    nonnull operator infix +(right: Stringfiable): String;
     operator infix ==(right: String): Bool;
     operator infix !=(right: String): Bool;
 
-    method stringfy(): String;
+    nonnull method stringfy(): String;
 };
 
 class Stringfiable() {
-    method stringfy(): String;
+    nonnull method stringfy(): String;
 };

@@ -9,7 +9,8 @@ public enum RegisteringErrorCode {
     REDEFINED_FUNCTION("Function '%s' is already defined"),
     REDEFINED_PARAMETER("Parameter '%s' is already defined"),
     REDEFINED_ANNOTATION("Annotation '%s' is already defined"),
-    REDEFINED_OPERATOR("Operator '%s' '%s' is already defined");
+    REDEFINED_OPERATOR("Operator '%s' '%s' is already defined"),
+    CONFLICTING_MODIFIERS("Modifiers '%s' and '%s' cannot be combined");
 
     public static final String TAG = "REGISTER";
 

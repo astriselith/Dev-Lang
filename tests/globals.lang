@@ -1,0 +1,18 @@
+field globalValue: Int -> 42;
+field copiedValue: Int -> globalValue;
+
+method readGlobal(): Int {
+    return globalValue;
+};
+
+method choose(value: Int): Int {
+    return value;
+};
+
+method choose(value: String): String {
+    return value;
+};
+
+method useGlobalMethods(): Int {
+    return choose(readGlobal());
+};

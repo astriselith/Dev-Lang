@@ -1,0 +1,10 @@
+field duplicated: Int -> 1;
+field duplicated: Int -> 2;
+
+method repeated(value: Int): Int {
+    return value;
+};
+
+method repeated(value: Int): Int {
+    return value;
+};

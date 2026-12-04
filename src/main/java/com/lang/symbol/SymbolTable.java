@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 public class SymbolTable {
 
     private final Map<String, ClassSymbol> classes = new LinkedHashMap<>();
-    private final Map<String, FieldSymbol> fields = new LinkedHashMap<>();
+    private final List<FieldSymbol> fields = new ArrayList<>();
     private final List<MethodSymbol> methods = new ArrayList<>();
     private final List<OperatorSymbol> operators = new ArrayList<>();
 
@@ -21,28 +21,64 @@ public class SymbolTable {
 
     }
 
-    public void addField(String signature, FieldSymbol fld) { if (fld != null) fields.put(signature, fld); }
+    public void addField(FieldSymbol field) {
+        if (field != null)
+            fields.add(field);
+    }
 
-    public FieldSymbol getField(String signature) { return fields.get(signature); }
+    public List<FieldSymbol> findField(String name) {
+        List<FieldSymbol> matches = new ArrayList<>();
+        for (FieldSymbol field : fields) {
+            if (field.getName().equals(name))
+                matches.add(field);
+        }
+        return Collections.unmodifiableList(matches);
+    }
 
-    public Map<String, FieldSymbol> getFields() { return Collections.unmodifiableMap(fields); }
+    public List<FieldSymbol> findField(Symbol owner, String name) {
+        List<FieldSymbol> candidates = new ArrayList<>();
+        collectFields(owner, name, candidates, new LinkedHashSet<>(), new LinkedHashSet<>());
+        return Collections.unmodifiableList(candidates);
+    }
 
-    public boolean hasField(String signature) { return fields.containsKey(signature); }
+    public List<FieldSymbol> findDeclaredField(Symbol owner, String name) {
+        ClassSymbol cls = getBaseClass(owner);
+        if (cls == null)
+            return List.of();
+        return cls.getDeclaredFields().stream()
+                .filter(field -> field.getName().equals(name))
+                .toList();
+    }
 
-    public boolean hasFields() { return !fields.isEmpty(); }
+    public List<FieldSymbol> getFields() {
+        return Collections.unmodifiableList(fields);
+    }
 
-    public void addMethod(MethodSymbol method) { if (method != null) methods.add(method); }
+    public boolean hasField(String name) {
+        return !findField(name).isEmpty();
+    }
 
-    public MethodSymbol findMethod(String name, List<Symbol> arguments) {
+    public boolean hasFields() {
+        return !fields.isEmpty();
+    }
+
+    public void addMethod(MethodSymbol method) {
+        if (method != null)
+            methods.add(method);
+    }
+
+    public List<MethodSymbol> findMethod(String name, List<Symbol> arguments) {
         List<MethodSymbol> candidates = new ArrayList<>();
         for (MethodSymbol method : methods) {
             if (method.getName().equals(name))
                 candidates.add(method);
         }
-        return findCallable(candidates, arguments);
+        return findCallables(candidates, arguments);
     }
 
-    public List<MethodSymbol> getMethods() { return Collections.unmodifiableList(methods); }
+    public List<MethodSymbol> getMethods() {
+        return Collections.unmodifiableList(methods);
+    }
 
     public List<MethodSymbol> findMethod(String name) {
         List<MethodSymbol> matches = new ArrayList<>();
@@ -54,10 +90,12 @@ public class SymbolTable {
     }
 
     public boolean hasMethod(String name) {
-        return methods.stream().anyMatch(method -> method.getName().equals(name));
+        return !findMethod(name).isEmpty();
     }
 
-    public boolean hasMethods() { return !methods.isEmpty(); }
+    public boolean hasMethods() {
+        return !methods.isEmpty();
+    }
 
     public List<MethodSymbol> findMethod(Symbol owner, String name) {
         List<MethodSymbol> candidates = new ArrayList<>();
@@ -65,26 +103,26 @@ public class SymbolTable {
         return Collections.unmodifiableList(candidates);
     }
 
-    public MethodSymbol findMethod(Symbol owner, String name, List<Symbol> arguments) {
+    public List<MethodSymbol> findDeclaredMethod(Symbol owner, String name) {
+        ClassSymbol cls = getBaseClass(owner);
+        if (cls == null)
+            return List.of();
+        return cls.getDeclaredMethods().stream()
+                .filter(method -> method.getName().equals(name))
+                .toList();
+    }
+
+    public List<MethodSymbol> findDeclaredMethod(
+            Symbol owner, String name, List<Symbol> arguments) {
+        return findCallables(findDeclaredMethod(owner, name), arguments);
+    }
+
+    public List<MethodSymbol> findMethod(Symbol owner, String name, List<Symbol> arguments) {
         return findMethod(findMethod(owner, name), arguments);
     }
 
-    public MethodSymbol findMethod(List<MethodSymbol> candidates, List<Symbol> arguments) {
-        return findCallable(candidates, arguments);
-    }
-
-    public FieldSymbol findField(String name) {
-        for (FieldSymbol field : fields.values()) {
-            if (field.getName().equals(name))
-                return field;
-        }
-        return null;
-    }
-
-    public FieldSymbol findField(Symbol owner, String name) {
-        List<FieldSymbol> candidates = new ArrayList<>();
-        collectFields(owner, name, candidates, new LinkedHashSet<>(), new LinkedHashSet<>());
-        return candidates.isEmpty() ? null : candidates.get(0);
+    public List<MethodSymbol> findMethod(List<MethodSymbol> candidates, List<Symbol> arguments) {
+        return findCallables(candidates, arguments);
     }
 
     public void addOperator(OperatorSymbol operator) {
@@ -92,10 +130,12 @@ public class SymbolTable {
             operators.add(operator);
     }
 
-    public List<OperatorSymbol> getOperators() { return Collections.unmodifiableList(operators); }
+    public List<OperatorSymbol> getOperators() {
+        return Collections.unmodifiableList(operators);
+    }
 
     public boolean hasOperator(int fixity, Operator operator) {
-        return operators.stream().anyMatch(candidate -> matchesOperator(candidate, fixity, operator));
+        return !findOperator(fixity, operator).isEmpty();
     }
 
     public List<OperatorSymbol> findOperator(int fixity, Operator requestedOperator) {
@@ -107,9 +147,9 @@ public class SymbolTable {
         return Collections.unmodifiableList(matches);
     }
 
-    public OperatorSymbol findOperator(
+    public List<OperatorSymbol> findOperator(
             int fixity, Operator requestedOperator, List<Symbol> arguments) {
-        return findCallable(findOperator(fixity, requestedOperator), arguments);
+        return findCallables(findOperator(fixity, requestedOperator), arguments);
     }
 
     public List<OperatorSymbol> findOperator(
@@ -120,14 +160,29 @@ public class SymbolTable {
         return Collections.unmodifiableList(candidates);
     }
 
-    public OperatorSymbol findOperator(
+    public List<OperatorSymbol> findDeclaredOperator(
+            Symbol owner, int fixity, Operator operator) {
+        ClassSymbol cls = getBaseClass(owner);
+        if (cls == null)
+            return List.of();
+        return cls.getDeclaredOperators().stream()
+                .filter(candidate -> matchesOperator(candidate, fixity, operator))
+                .toList();
+    }
+
+    public List<OperatorSymbol> findDeclaredOperator(
+            Symbol owner, int fixity, Operator operator, List<Symbol> arguments) {
+        return findCallables(findDeclaredOperator(owner, fixity, operator), arguments);
+    }
+
+    public List<OperatorSymbol> findOperator(
             Symbol owner, int fixity, Operator operator, List<Symbol> arguments) {
         return findOperator(findOperator(owner, fixity, operator), arguments);
     }
 
-    public OperatorSymbol findOperator(
+    public List<OperatorSymbol> findOperator(
             List<OperatorSymbol> candidates, List<Symbol> arguments) {
-        return findCallable(candidates, arguments);
+        return findCallables(candidates, arguments);
     }
 
     private void collectMethods(
@@ -232,18 +287,23 @@ public class SymbolTable {
         return Objects.equals(candidateLexeme, requestedLexeme);
     }
 
-    private <T extends CallableSymbol> T findCallable(
+    private <T extends CallableSymbol> List<T> findCallables(
             List<T> candidates, List<Symbol> arguments) {
         List<Symbol> actualArguments = arguments != null ? arguments : List.of();
+        List<T> exactMatches = new ArrayList<>();
         for (T candidate : candidates) {
             if (matchesSignature(candidate, actualArguments, false))
-                return candidate;
+                exactMatches.add(candidate);
         }
+        if (!exactMatches.isEmpty())
+            return Collections.unmodifiableList(exactMatches);
+
+        List<T> assignableMatches = new ArrayList<>();
         for (T candidate : candidates) {
             if (matchesSignature(candidate, actualArguments, true))
-                return candidate;
+                assignableMatches.add(candidate);
         }
-        return null;
+        return Collections.unmodifiableList(assignableMatches);
     }
 
     private boolean matchesSignature(
@@ -271,46 +331,62 @@ public class SymbolTable {
             dependencies.put(name, table);
     }
 
-    public boolean removeDependency(String name) { return dependencies.remove(name) != null; }
+    public boolean removeDependency(String name) {
+        return dependencies.remove(name) != null;
+    }
 
-    public Map<String, SymbolTable> getDependencies() { return Collections.unmodifiableMap(dependencies); }
+    public Map<String, SymbolTable> getDependencies() {
+        return Collections.unmodifiableMap(dependencies);
+    }
 
-    public boolean addClass(ClassSymbol symbol) { return classes.putIfAbsent(symbol.getName(), symbol) == null; }
+    public boolean addClass(ClassSymbol symbol) {
+        return classes.putIfAbsent(symbol.getName(), symbol) == null;
+    }
 
     public ClassSymbol getClass(String name) {
         ClassSymbol local = classes.get(name);
-        if (local != null) return local;
+        if (local != null)
+            return local;
 
         for (SymbolTable table : dependencies.values()) {
             ClassSymbol found = table.getClass(name);
-            if (found != null) return found;
+            if (found != null)
+                return found;
         }
         return null;
     }
 
     public boolean hasClass(String name) {
-        if (classes.containsKey(name)) return true;
+        if (classes.containsKey(name))
+            return true;
 
         for (SymbolTable table : dependencies.values()) {
-            if (table.hasClass(name)) return true;
+            if (table.hasClass(name))
+                return true;
         }
         return false;
     }
 
-    public Map<String, ClassSymbol> getClasses() { return Collections.unmodifiableMap(classes); }
+    public Map<String, ClassSymbol> getClasses() {
+        return Collections.unmodifiableMap(classes);
+    }
 
     public Map<String, ClassSymbol> getVisibleClasses() {
         Map<String, ClassSymbol> result = new LinkedHashMap<>();
-        for (SymbolTable table : dependencies.values()) result.putAll(table.getVisibleClasses());
+        for (SymbolTable table : dependencies.values())
+            result.putAll(table.getVisibleClasses());
 
         result.putAll(classes);
         return Collections.unmodifiableMap(result);
     }
 
     public Symbol unwrap(Symbol sym) {
-        if (sym == null) return null;
-        if (sym.isClass() || sym.isParameterized() || sym.isTypeParameter()) return sym;
-        if (sym.isField()) return sym.asField().getType();
+        if (sym == null)
+            return null;
+        if (sym.isClass() || sym.isParameterized() || sym.isTypeParameter())
+            return sym;
+        if (sym.isField())
+            return sym.asField().getType();
         if (sym.isMethod())
             return sym.asMethod().getType();
         if (sym.isOperator())
@@ -320,22 +396,32 @@ public class SymbolTable {
         return null;
     }
 
-    public Symbol resolve(Typed type) { return resolve(type, new HashMap<>(), null); }
+    public Symbol resolve(Typed type) {
+        return resolve(type, new HashMap<>(), null);
+    }
 
     public Symbol resolve(Typed type, Map<String, Symbol> substitutions, Consumer<Typed> report) {
-        if (type == null) { return null; }
+        if (type == null) {
+            return null;
+        }
 
         if (type.isRef()) {
             RefTyped ref = (RefTyped) type;
             String name = ref.name.source;
 
-            if (substitutions != null && substitutions.containsKey(name)) { return substitutions.get(name); }
+            if (substitutions != null && substitutions.containsKey(name)) {
+                return substitutions.get(name);
+            }
 
             Symbol symbol = this.getClass(name);
 
-            if (symbol != null) { return symbol; }
+            if (symbol != null) {
+                return symbol;
+            }
 
-            if (report != null) { report.accept(ref); }
+            if (report != null) {
+                report.accept(ref);
+            }
 
             return null;
         }
@@ -347,7 +433,9 @@ public class SymbolTable {
             Symbol symbol = this.getClass(name);
 
             if (!(symbol instanceof ClassSymbol baseClass)) {
-                if (report != null) { report.accept(param); }
+                if (report != null) {
+                    report.accept(param);
+                }
 
                 if (param.typeArguments != null) {
                     param.typeArguments.forEach(t -> resolve(t, substitutions, report));
@@ -359,7 +447,9 @@ public class SymbolTable {
             Map<String, TypeParameterSymbol> typeParameters = baseClass.getTypeParameters();
 
             if (typeParameters.size() != param.typeArguments.size()) {
-                if (report != null) { report.accept(param); }
+                if (report != null) {
+                    report.accept(param);
+                }
                 return null;
             }
 
@@ -371,7 +461,9 @@ public class SymbolTable {
 
                 Symbol resolvedArg = resolve(arg, substitutions, report);
 
-                if (resolvedArg != null) { typeArgs.put(paramName, resolvedArg); }
+                if (resolvedArg != null) {
+                    typeArgs.put(paramName, resolvedArg);
+                }
             }
 
             return new ParameterizedSymbol(baseClass, typeArgs);
@@ -381,41 +473,59 @@ public class SymbolTable {
     }
 
     public boolean isSametype(Symbol a, Symbol b) {
-        if (a == null || b == null) { return a == b; }
+        if (a == null || b == null) {
+            return a == b;
+        }
 
-        if (a == b) { return true; }
+        if (a == b) {
+            return true;
+        }
 
-        if (a.isClass() && b.isClass()) { return a == b; }
+        if (a.isClass() && b.isClass()) {
+            return a == b;
+        }
 
         if (a.isParameterized() && b.isParameterized()) {
             ParameterizedSymbol pa = a.asParameterized();
             ParameterizedSymbol pb = b.asParameterized();
 
-            if (pa.getBase() != pb.getBase()) { return false; }
+            if (pa.getBase() != pb.getBase()) {
+                return false;
+            }
 
             Map<String, Symbol> argsA = pa.getTypeArguments();
             Map<String, Symbol> argsB = pb.getTypeArguments();
 
-            if (argsA.size() != argsB.size()) { return false; }
+            if (argsA.size() != argsB.size()) {
+                return false;
+            }
 
             for (String key : argsA.keySet()) {
-                if (!isSametype(argsA.get(key), argsB.get(key))) { return false; }
+                if (!isSametype(argsA.get(key), argsB.get(key))) {
+                    return false;
+                }
             }
             return true;
         }
 
-        if (a.isTypeParameter() && b.isTypeParameter()) { return a == b; }
+        if (a.isTypeParameter() && b.isTypeParameter()) {
+            return a == b;
+        }
 
         if (a.isMethod() && b.isMethod()) {
             MethodSymbol fa = a.asMethod();
             MethodSymbol fb = b.asMethod();
 
-            if (!isSametype(fa.getType(), fb.getType())) { return false; }
+            if (!isSametype(fa.getType(), fb.getType())) {
+                return false;
+            }
 
             Map<String, ParameterSymbol> paramsA = fa.getParameters();
             Map<String, ParameterSymbol> paramsB = fb.getParameters();
 
-            if (paramsA.size() != paramsB.size()) { return false; }
+            if (paramsA.size() != paramsB.size()) {
+                return false;
+            }
 
             Iterator<String> itA = paramsA.keySet().iterator();
             Iterator<String> itB = paramsB.keySet().iterator();
@@ -424,43 +534,67 @@ public class SymbolTable {
                 String nameA = itA.next();
                 String nameB = itB.next();
 
-                if (!isSametype(paramsA.get(nameA).getType(), paramsB.get(nameB).getType())) { return false; }
+                if (!isSametype(paramsA.get(nameA).getType(), paramsB.get(nameB).getType())) {
+                    return false;
+                }
             }
             return true;
         }
 
-        if (a.isField() && b.isField()) { return isSametype(a.asField().getType(), b.asField().getType()); }
+        if (a.isField() && b.isField()) {
+            return isSametype(a.asField().getType(), b.asField().getType());
+        }
 
         return false;
     }
 
     public boolean isAssignable(Symbol from, Symbol to) {
-        if (from == null || to == null) { return false; }
+        if (from == null || to == null) {
+            return false;
+        }
 
-        if (isSametype(from, to)) { return true; }
+        if (isSametype(from, to)) {
+            return true;
+        }
 
-        if (isNull(from)) { return to.isClass() && !isPrimitive(to); }
+        if (isVoid(from)) {
+            return isNullable(to);
+        }
 
-        if (isAny(from) && isAny(to)) { return true; }
+        if (isAny(from) && isAny(to)) {
+            return true;
+        }
 
-        if (isNumber(from) && isNumber(to)) { return true; }
+        if (isNumber(from) && isNumber(to)) {
+            return true;
+        }
 
         return isSubtype(from, to);
     }
 
     public boolean isSubtype(Symbol subType, Symbol superType) {
-        if (subType == null || superType == null) { return false; }
+        if (subType == null || superType == null) {
+            return false;
+        }
 
-        if (subType == superType) { return true; }
+        if (subType == superType) {
+            return true;
+        }
 
-        if (isAny(superType)) { return true; }
+        if (isVoid(subType)) {
+            return isNullable(superType);
+        }
 
-        if (isNull(subType)) { return superType.isClass() && !isPrimitive(superType); }
+        if (isAny(superType)) {
+            return true;
+        }
 
         if (superType.isTypeParameter()) {
             TypeParameterSymbol tp = superType.asTypeParameter();
             for (Symbol bound : tp.getBounds().values()) {
-                if (isSubtype(subType, bound)) { return true; }
+                if (isSubtype(subType, bound)) {
+                    return true;
+                }
             }
             return false;
         }
@@ -472,8 +606,12 @@ public class SymbolTable {
                 if (parentType == null)
                     continue;
 
-                if (parentType == superType) { return true; }
-                if (isSubtype(parentType, superType)) { return true; }
+                if (parentType == superType) {
+                    return true;
+                }
+                if (isSubtype(parentType, superType)) {
+                    return true;
+                }
             }
             return false;
         }
@@ -482,7 +620,9 @@ public class SymbolTable {
             ParameterizedSymbol subParam = subType.asParameterized();
             ClassSymbol base = subParam.getBase();
 
-            if (isSubtype(base, superType)) { return true; }
+            if (isSubtype(base, superType)) {
+                return true;
+            }
 
             if (superType.isParameterized()) {
                 ParameterizedSymbol superParam = superType.asParameterized();
@@ -490,10 +630,14 @@ public class SymbolTable {
                     Map<String, Symbol> subArgs = subParam.getTypeArguments();
                     Map<String, Symbol> superArgs = superParam.getTypeArguments();
 
-                    if (subArgs.size() != superArgs.size()) { return false; }
+                    if (subArgs.size() != superArgs.size()) {
+                        return false;
+                    }
 
                     for (String key : subArgs.keySet()) {
-                        if (!isAssignable(subArgs.get(key), superArgs.get(key))) { return false; }
+                        if (!isAssignable(subArgs.get(key), superArgs.get(key))) {
+                            return false;
+                        }
                     }
                     return true;
                 }
@@ -505,7 +649,9 @@ public class SymbolTable {
         if (subType.isTypeParameter()) {
             TypeParameterSymbol tp = subType.asTypeParameter();
             for (Symbol bound : tp.getBounds().values()) {
-                if (isSubtype(subType, bound)) { return true; }
+                if (isSubtype(bound, superType)) {
+                    return true;
+                }
             }
             return false;
         }
@@ -514,43 +660,67 @@ public class SymbolTable {
     }
 
     public boolean isComparable(Symbol a, Symbol b) {
-        if (a == null || b == null) { return false; }
+        if (a == null || b == null) {
+            return false;
+        }
 
-        if (isSametype(a, b)) { return true; }
+        if (isSametype(a, b)) {
+            return true;
+        }
 
-        if (isNumeric(a) && isNumeric(b)) { return true; }
+        if (isNumeric(a) && isNumeric(b)) {
+            return true;
+        }
 
-        if (isString(a) && isString(b)) { return true; }
+        if (isString(a) && isString(b)) {
+            return true;
+        }
 
-        if (isBool(a) && isBool(b)) { return true; }
+        if (isBool(a) && isBool(b)) {
+            return true;
+        }
 
-        if (isNull(a) || isNull(b)) { return true; }
+        if (isVoid(a) || isVoid(b)) {
+            return true;
+        }
 
-        if (isAssignable(a, b) || isAssignable(b, a)) { return true; }
+        if (isAssignable(a, b) || isAssignable(b, a)) {
+            return true;
+        }
 
         return hasCommonSupertype(a, b);
     }
 
     public boolean hasCommonSupertype(Symbol a, Symbol b) {
-        if (a == null || b == null) { return false; }
+        if (a == null || b == null) {
+            return false;
+        }
 
-        if (a == b) { return true; }
+        if (a == b) {
+            return true;
+        }
 
         Set<Symbol> supertypesA = getAllSupertypes(a);
 
         for (Symbol superA : supertypesA) {
-            if (isAssignable(b, superA)) { return true; }
+            if (isAssignable(b, superA)) {
+                return true;
+            }
         }
 
         Set<Symbol> supertypesB = getAllSupertypes(b);
 
         for (Symbol superB : supertypesB) {
-            if (isAssignable(a, superB)) { return true; }
+            if (isAssignable(a, superB)) {
+                return true;
+            }
         }
 
         for (Symbol superA : supertypesA) {
             for (Symbol superB : supertypesB) {
-                if (isAssignable(superA, superB) || isAssignable(superB, superA)) { return true; }
+                if (isAssignable(superA, superB) || isAssignable(superB, superA)) {
+                    return true;
+                }
             }
         }
 
@@ -560,7 +730,9 @@ public class SymbolTable {
     public Set<Symbol> getAllSupertypes(Symbol sym) {
         Set<Symbol> result = new LinkedHashSet<>();
 
-        if (sym == null) { return result; }
+        if (sym == null) {
+            return result;
+        }
 
         result.add(sym);
 
@@ -583,69 +755,104 @@ public class SymbolTable {
     }
 
     public Symbol getLeastUpperBound(Symbol a, Symbol b) {
-        if (a == null || b == null) { return null; }
+        if (a == null || b == null) {
+            return null;
+        }
 
-        if (isAssignable(a, b)) { return b; }
+        if (isAssignable(a, b)) {
+            return b;
+        }
 
-        if (isAssignable(b, a)) { return a; }
+        if (isAssignable(b, a)) {
+            return a;
+        }
 
         Set<Symbol> supertypesA = getAllSupertypes(a);
         Set<Symbol> supertypesB = getAllSupertypes(b);
 
         List<Symbol> common = new ArrayList<>();
         for (Symbol superA : supertypesA) {
-            if (supertypesB.contains(superA)) { common.add(superA); }
+            if (supertypesB.contains(superA)) {
+                common.add(superA);
+            }
         }
 
-        if (common.isEmpty()) { return getAny(); }
+        if (common.isEmpty()) {
+            return getAny();
+        }
 
         Symbol result = common.get(0);
         for (Symbol candidate : common) {
-            if (isAssignable(candidate, result)) { result = candidate; }
+            if (isAssignable(candidate, result)) {
+                result = candidate;
+            }
         }
 
         return result;
     }
 
     public boolean isNullable(Symbol sym) {
-        if (sym == null) { return false; }
+        if (sym == null) {
+            return false;
+        }
 
-        if (isNull(sym)) { return true; }
+        if (isVoid(sym)) {
+            return true;
+        }
 
-        return !isPrimitive(sym);
+        if (isPrimitive(sym))
+            return false;
+
+        if (sym.isParameterized())
+            return sym.asParameterized().getBase().isNullable();
+        if (sym.isClass())
+            return sym.asClass().isNullable();
+        return sym.isTypeParameter();
     }
 
-    public boolean isReferenceType(Symbol sym) {
-        return sym != null && (sym.isClass() ||
-                sym.isParameterized() ||
-                sym.isTypeParameter());
+    public ClassSymbol getAny() {
+        return getClass("Any");
     }
 
-    public ClassSymbol getAny() { return getClass("Any"); }
+    public ClassSymbol getNumber() {
+        return getClass("Number");
+    }
 
-    public ClassSymbol getNumber() { return getClass("Number"); }
+    public ClassSymbol getInt() {
+        return getClass("Int");
+    }
 
-    public ClassSymbol getInt() { return getClass("Int"); }
+    public ClassSymbol getFloat() {
+        return getClass("Float");
+    }
 
-    public ClassSymbol getFloat() { return getClass("Float"); }
+    public ClassSymbol getBool() {
+        return getClass("Bool");
+    }
 
-    public ClassSymbol getBool() { return getClass("Bool"); }
+    public ClassSymbol getString() {
+        return getClass("String");
+    }
 
-    public ClassSymbol getString() { return getClass("String"); }
+    public ClassSymbol getVoid() {
+        return getClass("Void");
+    }
 
-    public ClassSymbol getVoid() { return getClass("Void"); }
+    public ClassSymbol getAnnotation() {
+        return getClass("Annotation");
+    }
 
-    public ClassSymbol getNull() { return getClass("Null"); }
+    public boolean isBool(Symbol sym) {
+        return sym != null && sym == getBool();
+    }
 
-    public ClassSymbol getAnnotation() { return getClass("Annotation"); }
+    public boolean isString(Symbol sym) {
+        return sym != null && sym == getString();
+    }
 
-    public boolean isBool(Symbol sym) { return sym != null && sym == getBool(); }
-
-    public boolean isString(Symbol sym) { return sym != null && sym == getString(); }
-
-    public boolean isVoid(Symbol sym) { return sym != null && sym == getVoid(); }
-
-    public boolean isNull(Symbol sym) { return sym != null && sym == getNull(); }
+    public boolean isVoid(Symbol sym) {
+        return sym != null && sym == getVoid();
+    }
 
     public boolean isNumber(Symbol sym) {
         if (sym == null)
@@ -660,30 +867,56 @@ public class SymbolTable {
         return isSubtype(sym, getNumber());
     }
 
-    public boolean isInt(Symbol sym) { return sym != null && sym == getInt(); }
+    public boolean isInt(Symbol sym) {
+        return sym != null && sym == getInt();
+    }
 
-    public boolean isFloat(Symbol sym) { return sym != null && sym == getFloat(); }
+    public boolean isFloat(Symbol sym) {
+        return sym != null && sym == getFloat();
+    }
 
-    public boolean isAny(Symbol sym) { return sym != null && sym == getAny(); }
+    public boolean isAny(Symbol sym) {
+        return sym != null && sym == getAny();
+    }
 
-    public boolean isPrimitive(Symbol sym) { return isBool(sym) || isInt(sym) || isFloat(sym); }
+    public boolean isPrimitive(Symbol sym) {
+        return isBool(sym) || isInt(sym) || isFloat(sym);
+    }
 
-    public boolean isNumeric(Symbol sym) { return isInt(sym) || isFloat(sym); }
+    public boolean isNumeric(Symbol sym) {
+        return isInt(sym) || isFloat(sym);
+    }
 
-    public boolean isIntegral(Symbol sym) { return isInt(sym); }
+    public boolean isIntegral(Symbol sym) {
+        return isInt(sym);
+    }
 
-    public boolean isFloating(Symbol sym) { return isFloat(sym); }
+    public boolean isFloating(Symbol sym) {
+        return isFloat(sym);
+    }
 
-    public boolean isClassType(Symbol sym) { return sym != null && (sym.isClass() || sym.isParameterized()); }
+    public boolean isClassType(Symbol sym) {
+        return sym != null && (sym.isClass() || sym.isParameterized());
+    }
 
     public ClassSymbol getBaseClass(Symbol sym) {
-        if (sym == null) { return null; }
-        if (sym.isClass()) { return sym.asClass(); }
-        if (sym.isParameterized()) { return sym.asParameterized().getBase(); }
+        if (sym == null) {
+            return null;
+        }
+        if (sym.isClass()) {
+            return sym.asClass();
+        }
+        if (sym.isParameterized()) {
+            return sym.asParameterized().getBase();
+        }
         return null;
     }
 
-    public boolean isSubtypeOf(Symbol sub, Symbol sup) { return isSubtype(sub, sup); }
+    public boolean isSubtypeOf(Symbol sub, Symbol sup) {
+        return isSubtype(sub, sup);
+    }
 
-    public boolean isSupertypeOf(Symbol sup, Symbol sub) { return isSubtype(sub, sup); }
+    public boolean isSupertypeOf(Symbol sup, Symbol sub) {
+        return isSubtype(sub, sup);
+    }
 }

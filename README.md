@@ -5,7 +5,8 @@ operator and runtime behavior used by the compiler.
 
 ## Declarations
 
-Top-level declarations are classes, fields, methods, and operators.
+Top-level declarations are classes, fields, methods, and operators. Top-level
+fields and methods are global members without a declaring class.
 
 ### Classes
 
@@ -52,10 +53,14 @@ For top-level variables and class fields, an omitted type is inferred during
 registration only when the initializer is a literal. Other initializers require
 an explicit type; local `let` declarations can still infer from expressions.
 
+`ClassName.fieldName` looks only for a member declared directly in the named
+class. To access an inherited member, use an instance expression. The class
+name is a lookup qualifier, not a static field or an implicit singleton.
+
 An assignment expression uses `=` as an operator:
 
 ```text
-value = next;
+count = (count - 1);
 ```
 
 The generic assignment operator declared for `Any` updates the left-hand
@@ -89,6 +94,21 @@ Members declared `private` can only be accessed from within the class that
 declares them; this also applies to other instances of that class, but not to
 subclasses. Members declared `public` or without an access modifier are
 accessible from any class.
+
+Declarations also accept `nonnull` and `nullable` modifiers. Visibility
+defaults to `public`, and nullability defaults to `nullable`. On a class these
+modifiers describe its instances; on a field they describe its value; on a
+method or operator they describe its return value. Conflicting visibility or
+nullability modifiers are rejected. The analyzer rejects nullable values
+returned from `nonnull` methods/operators and assigned to `nonnull` fields;
+declaring a class `nonnull` also prevents `null` from being used as that class
+type:
+
+```text
+nonnull class RequiredValue();
+nonnull field name: String;
+nullable method findName(): String;
+```
 
 ### Operators
 
@@ -130,13 +150,13 @@ Blocks contain statements. Supported control-flow statements are `if`/`else`,
 
 ```text
 if (count > 0) {
-    count = count - 1;
+    count = (count - 1);
 } else {
     return;
 }
 
 while (count < 10) {
-    count = count + 1;
+    count = (count + 1);
 }
 ```
 
@@ -172,8 +192,9 @@ declaration.
 
 ## Runtime declarations and stubs
 
-The runtime provides primordial classes such as `Any`, `Void`, `Null`,
-`Stringfiable`, `Bool`, `Int`, `Float`, and `String`. Their runtime
+The runtime provides primordial classes such as `Any`, `Void`,
+`Stringfiable`, `Bool`, `Int`, `Float`, and `String`. The `null` literal has
+type `Void` and can be assigned to reference types. Their runtime
 implementations and extension slots are not emitted from source declarations.
 
 Pass a declarations-only file with `--stub <file.lang>` to make its classes
@@ -187,3 +208,40 @@ printf 'generate tests/test.lang --stub tests/stub.lang --out codegen/tests\nexi
 
 Use `file <source.lang> --stub <file.lang>` to parse, register, and
 semantically analyze source declarations against an external symbol stub.
+
+The generic analysis fixture can be checked with:
+
+```sh
+java -jar target/dev-lang.jar file tests/generics.lang --stub tests/stub.lang
+```
+
+The fixture also checks that a class's own field and method hide same-named
+members inherited from multiple superclasses, through both `this.member` and
+unqualified access. Class-qualified accesses verify direct lookup on the
+named class, even when it overrides declarations at multiple superclass
+levels.
+
+`tests/generics_invalid.lang` checks wrong type-argument counts and bounds,
+including multiple supertypes with inherited method/field access. It should
+filter overloads to applicable signatures before diagnosing ambiguity. It
+covers same-signature members declared by direct superclasses at the same
+inheritance level, multiple applicable overloads, and a child override that
+resolves an inherited method ambiguity.
+It also verifies that class-qualified field and method access does not find
+members declared only in superclasses, and checks private-member diagnostics.
+Wrong method arity reports available signatures as “Did you mean ...?”
+The valid fixture checks that inherited generic member types are preserved
+through instance access across a multi-level superclass chain.
+
+```sh
+java -jar target/dev-lang.jar file tests/generics_invalid.lang --stub tests/stub.lang
+```
+
+The global-member analysis fixture can be checked with:
+
+```sh
+java -jar target/dev-lang.jar file tests/globals.lang --stub tests/stub.lang
+```
+
+`tests/globals_duplicates.lang` intentionally declares duplicate global
+members and should report duplicate-field and duplicate-method diagnostics.

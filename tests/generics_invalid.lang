@@ -1,0 +1,230 @@
+method identity::<T>(value: T): T {
+    return value;
+};
+
+method wrongTypeArgumentCount(): Int {
+    return identity::<Int, String>(1);
+};
+
+method bounded::<T: Stringfiable>(value: T): T {
+    return value;
+};
+
+method wrongTypeArgumentBound(): Void {
+    bounded::<Void>(Void());
+    return;
+};
+
+method expectsTwoArguments(first: Int, second: Int): Int {
+    return first;
+};
+
+method wrongMethodArity(): Int {
+    return expectsTwoArguments(1);
+};
+
+class AritySuggestionSource() {
+    method consume(value: Int): Int {
+        return value;
+    };
+};
+
+method wrongMemberMethodArity(): Int {
+    let source: AritySuggestionSource -> AritySuggestionSource();
+    return source.consume();
+};
+
+method rejectNullAsInt(): Int {
+    return null;
+};
+
+class ConflictingNullabilityModifiers() {
+    nonnull nullable field invalid: String;
+};
+
+nonnull class NonNullInstanceType();
+
+method rejectNullForNonnullClass(): NonNullInstanceType {
+    return null;
+};
+
+class NonNullMemberContract() {
+    nullable field optionalText: String;
+    nonnull field requiredText: String -> null;
+
+    nonnull method requiredResult(): String {
+        return null;
+    };
+
+    nonnull method resultFromNullableField(): String {
+        return optionalText;
+    };
+
+    method assignNullToNonnullField(): String {
+        requiredText = null;
+        return "assigned";
+    };
+};
+
+class FirstBound() {
+    field firstValue: Int -> 1;
+    method first(): Void;
+};
+
+class SecondBound() {
+    field secondValue: Int -> 2;
+    method second(): Void;
+};
+
+class BothBounds() : FirstBound() & SecondBound();
+class OnlyFirstBound() : FirstBound();
+
+method requiresBoth::<T: FirstBound & SecondBound>(value: T): Void {
+    value.first();
+    value.second();
+    return;
+};
+
+method validMultipleBounds(): Void {
+    requiresBoth::<BothBounds>(BothBounds());
+    return;
+};
+
+method accessesBothSuperclasses(): Int {
+    let value: BothBounds -> BothBounds();
+    value.first();
+    value.second();
+    return value.firstValue + value.secondValue;
+};
+
+method invalidMultipleBounds(): Void {
+    requiresBoth::<OnlyFirstBound>(OnlyFirstBound());
+    return;
+};
+
+class FirstMethodSource() {
+    method shared(value: Int): Int {
+        return value;
+    };
+};
+
+class SecondMethodSource() {
+    method shared(value: Int): Int {
+        return value;
+    };
+};
+
+class AmbiguousMethods() : FirstMethodSource() & SecondMethodSource();
+
+class ResolvedMethod() : FirstMethodSource() & SecondMethodSource() {
+    method shared(value: Int): Int {
+        return value;
+    };
+};
+
+method ambiguousMethodCall(): Int {
+    let value: AmbiguousMethods -> AmbiguousMethods();
+    return value.shared(1);
+};
+
+method inheritedClassQualifiedMethod(): Int {
+    return AmbiguousMethods.shared(1);
+};
+
+method overriddenMethodCall(): Int {
+    let value: ResolvedMethod -> ResolvedMethod();
+    return value.shared(1);
+};
+
+class IntMethodSource() {
+    method select(value: Int): Int;
+};
+
+class StringMethodSource() {
+    method select(value: String): Int;
+};
+
+class SelectableMethods() : IntMethodSource() & StringMethodSource();
+
+method selectsMatchingSignature(): Int {
+    let value: SelectableMethods -> SelectableMethods();
+    return value.select(1);
+};
+
+class FirstBoundConsumer() {
+    method accept(value: FirstBound): Int;
+};
+
+class SecondBoundConsumer() {
+    method accept(value: SecondBound): Int;
+};
+
+class AmbiguousApplicableMethods() : FirstBoundConsumer() & SecondBoundConsumer();
+
+method ambiguousApplicableCall(): Int {
+    let target: AmbiguousApplicableMethods -> AmbiguousApplicableMethods();
+    let value: BothBounds -> BothBounds();
+    return target.accept(value);
+};
+
+class FirstFieldSource() {
+    field sharedValue: Int -> 1;
+};
+
+class SecondFieldSource() {
+    field sharedValue: Int -> 2;
+};
+
+class AmbiguousFields() : FirstFieldSource() & SecondFieldSource();
+
+method ambiguousFieldAccess(): Int {
+    let value: AmbiguousFields -> AmbiguousFields();
+    return value.sharedValue;
+};
+
+method inheritedClassQualifiedField(): Int {
+    return AmbiguousFields.sharedValue;
+};
+
+class PrivateClassQualifiedSource() {
+    private field hiddenValue: Int -> 1;
+
+    private method hiddenMethod(): Int {
+        return 1;
+    };
+
+    method accessesPrivateFieldInternally(): Int {
+        return PrivateClassQualifiedSource.hiddenValue;
+    };
+
+    method accessesPrivateMethodInternally(): Int {
+        return PrivateClassQualifiedSource.hiddenMethod();
+    };
+};
+
+method inaccessibleClassQualifiedField(): Int {
+    return PrivateClassQualifiedSource.hiddenValue;
+};
+
+method inaccessibleClassQualifiedMethod(): Int {
+    return PrivateClassQualifiedSource.hiddenMethod();
+};
+
+class FirstOperatorSource() {
+    operator infix +(right: Int): Int {
+        return right;
+    };
+};
+
+class SecondOperatorSource() {
+    operator infix +(right: Int): Int {
+        return right;
+    };
+};
+
+class AmbiguousOperators() : FirstOperatorSource() & SecondOperatorSource();
+
+method ambiguousOperatorCall(): Int {
+    let value: AmbiguousOperators -> AmbiguousOperators();
+    return value + 1;
+};
