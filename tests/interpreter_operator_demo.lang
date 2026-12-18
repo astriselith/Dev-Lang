@@ -1,0 +1,17 @@
+class Value(number: Int) {
+    public field number: Int -> number;
+
+    operator infix +(other: Value): Value {
+        return Value(this.number + other.number);
+    };
+};
+
+method main(): Int {
+    let first: Value -> Value(20);
+    let second: Value -> Value(22);
+    let result: Value -> first + second;
+    let replaced: Value -> first;
+    replaced = result;
+    replaced.number = (replaced.number + 1);
+    return replaced.number + first.number;
+};

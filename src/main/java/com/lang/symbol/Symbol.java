@@ -16,50 +16,96 @@ public abstract class Symbol {
         this.declarationOrder = ++globalCounter;
     }
 
-    public String getName() { return name; }
+    public String getName() {
+        return name;
+    }
 
-    public boolean isClass() { return this instanceof ClassSymbol; }
+    public boolean isClass() {
+        return this instanceof ClassSymbol;
+    }
 
-    public boolean isSuper() { return this instanceof SuperSymbol; }
+    public boolean isSuper() {
+        return this instanceof SuperSymbol;
+    }
 
-    public boolean isMember() { return this instanceof MemberSymbol; }
+    public boolean isMember() {
+        return this instanceof MemberSymbol;
+    }
 
-    public boolean isCallable() { return this instanceof CallableSymbol; }
+    public boolean isCallable() {
+        return this instanceof CallableSymbol;
+    }
 
-    public boolean isMethod() { return this instanceof MethodSymbol; }
+    public boolean isMethod() {
+        return this instanceof MethodSymbol;
+    }
 
-    public boolean isOperator() { return this instanceof OperatorSymbol; }
+    public boolean isOperator() {
+        return this instanceof OperatorSymbol;
+    }
 
-    public boolean isParameter() { return this instanceof ParameterSymbol; }
+    public boolean isParameter() {
+        return this instanceof ParameterSymbol;
+    }
 
-    public boolean isField() { return this instanceof FieldSymbol; }
+    public boolean isField() {
+        return this instanceof FieldSymbol;
+    }
 
-    public boolean isTypeParameter() { return this instanceof TypeParameterSymbol; }
+    public boolean isTypeParameter() {
+        return this instanceof TypeParameterSymbol;
+    }
 
-    public boolean isParameterized() { return this instanceof ParameterizedSymbol; }
+    public boolean isParameterized() {
+        return this instanceof ParameterizedSymbol;
+    }
 
-    public ClassSymbol asClass() { return isClass() ? (ClassSymbol) this : null; }
+    public ClassSymbol asClass() {
+        return isClass() ? (ClassSymbol) this : null;
+    }
 
-    public SuperSymbol asSuper() { return isSuper() ? (SuperSymbol) this : null; }
+    public SuperSymbol asSuper() {
+        return isSuper() ? (SuperSymbol) this : null;
+    }
 
-    public MemberSymbol asMember() { return isMember() ? (MemberSymbol) this : null; }
+    public MemberSymbol asMember() {
+        return isMember() ? (MemberSymbol) this : null;
+    }
 
-    public CallableSymbol asCallable() { return isCallable() ? (CallableSymbol) this : null; }
+    public CallableSymbol asCallable() {
+        return isCallable() ? (CallableSymbol) this : null;
+    }
 
-    public MethodSymbol asMethod() { return isMethod() ? (MethodSymbol) this : null; }
+    public MethodSymbol asMethod() {
+        return isMethod() ? (MethodSymbol) this : null;
+    }
 
-    public OperatorSymbol asOperator() { return isOperator() ? (OperatorSymbol) this : null; }
+    public OperatorSymbol asOperator() {
+        return isOperator() ? (OperatorSymbol) this : null;
+    }
 
-    public ParameterSymbol asParameter() { return isParameter() ? (ParameterSymbol) this : null; }
+    public ParameterSymbol asParameter() {
+        return isParameter() ? (ParameterSymbol) this : null;
+    }
 
-    public FieldSymbol asField() { return isField() ? (FieldSymbol) this : null; }
+    public FieldSymbol asField() {
+        return isField() ? (FieldSymbol) this : null;
+    }
 
-    public TypeParameterSymbol asTypeParameter() { return isTypeParameter() ? (TypeParameterSymbol) this : null; }
+    public TypeParameterSymbol asTypeParameter() {
+        return isTypeParameter() ? (TypeParameterSymbol) this : null;
+    }
 
-    public ParameterizedSymbol asParameterized() { return isParameterized() ? (ParameterizedSymbol) this : null; }
+    public ParameterizedSymbol asParameterized() {
+        return isParameterized() ? (ParameterizedSymbol) this : null;
+    }
 
-    public static void resetCounter() { globalCounter = 0; }
+    public static void resetCounter() {
+        globalCounter = 0;
+    }
 
     @Override
-    public String toString() { return name; }
+    public String toString() {
+        return name;
+    }
 }

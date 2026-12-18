@@ -1,0 +1,42 @@
+class OverrideBase() {
+    public nonnull method stable(): String;
+    public method flexible(): String;
+    public method wrongReturn(): String;
+    public nonnull operator prefix !( ): String;
+};
+
+class ReducedVisibility() : OverrideBase() {
+    private nonnull method stable(): String;
+};
+
+class WeakenedNullability() : OverrideBase() {
+    public nullable method stable(): String;
+};
+
+class InvalidCombinedModifiers() : OverrideBase() {
+    private nullable method stable(): String;
+};
+
+class InvalidReturnType() : OverrideBase() {
+    public nonnull method wrongReturn(): Int;
+};
+
+class ReducedOperatorVisibility() : OverrideBase() {
+    private nonnull operator prefix !( ): String;
+};
+
+class WeakenedOperatorNullability() : OverrideBase() {
+    public nullable operator prefix !( ): String;
+};
+
+class InvalidMethodOverrideSignature() : OverrideBase() {
+    public nonnull method stable(value: Int): String;
+};
+
+class OperatorOverrideBase() {
+    public nonnull operator infix +(right: Int): String;
+};
+
+class InvalidOperatorOverrideSignature() : OperatorOverrideBase() {
+    public nonnull operator infix +(right: String): String;
+};

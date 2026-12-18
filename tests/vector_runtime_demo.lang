@@ -1,0 +1,190 @@
+class Vector2(x: Float, y: Float) {
+    public field x: Float -> x;
+    public field y: Float -> y;
+
+    operator prefix +(): Vector2 {
+        return Vector2(this.x, this.y);
+    };
+
+    operator prefix -(): Vector2 {
+        return Vector2(-this.x, -this.y);
+    };
+
+    operator infix +(other: Vector2): Vector2 {
+        return Vector2(this.x + other.x, this.y + other.y);
+    };
+
+    operator infix -(other: Vector2): Vector2 {
+        return Vector2(this.x - other.x, this.y - other.y);
+    };
+
+    operator infix *(scale: Float): Vector2 {
+        return Vector2(this.x * scale, this.y * scale);
+    };
+
+    operator infix /(scale: Float): Vector2 {
+        return Vector2(this.x / scale, this.y / scale);
+    };
+
+    method dot(other: Vector2): Float {
+        return (this.x * other.x) + (this.y * other.y);
+    };
+
+    operator infix ==(other: Vector2): Bool {
+        return (this.x == other.x) && (this.y == other.y);
+    };
+
+    operator infix !=(other: Vector2): Bool {
+        return (this.x != other.x) || (this.y != other.y);
+    };
+};
+
+class Vector3(x: Float, y: Float, z: Float) {
+    public field x: Float -> x;
+    public field y: Float -> y;
+    public field z: Float -> z;
+
+    operator prefix +(): Vector3 {
+        return Vector3(this.x, this.y, this.z);
+    };
+
+    operator prefix -(): Vector3 {
+        return Vector3(-this.x, -this.y, -this.z);
+    };
+
+    operator infix +(other: Vector3): Vector3 {
+        return Vector3(this.x + other.x, this.y + other.y, this.z + other.z);
+    };
+
+    operator infix -(other: Vector3): Vector3 {
+        return Vector3(this.x - other.x, this.y - other.y, this.z - other.z);
+    };
+
+    operator infix *(scale: Float): Vector3 {
+        return Vector3(this.x * scale, this.y * scale, this.z * scale);
+    };
+
+    operator infix /(scale: Float): Vector3 {
+        return Vector3(this.x / scale, this.y / scale, this.z / scale);
+    };
+
+    method dot(other: Vector3): Float {
+        return this.x * other.x + this.y * other.y + this.z * other.z;
+    };
+
+    operator infix ==(other: Vector3): Bool {
+        return (this.x == other.x) && (this.y == other.y) && (this.z == other.z);
+    };
+
+    operator infix !=(other: Vector3): Bool {
+        return (this.x != other.x) || (this.y != other.y) || (this.z != other.z);
+    };
+};
+
+class Vector4(x: Float, y: Float, z: Float, w: Float) {
+    public field x: Float -> x;
+    public field y: Float -> y;
+    public field z: Float -> z;
+    public field w: Float -> w;
+
+    operator prefix +(): Vector4 {
+        return Vector4(this.x, this.y, this.z, this.w);
+    };
+
+    operator prefix -(): Vector4 {
+        return Vector4(-this.x, -this.y, -this.z, -this.w);
+    };
+
+    operator infix +(other: Vector4): Vector4 {
+        return Vector4(this.x + other.x, this.y + other.y, this.z + other.z, this.w + other.w);
+    };
+
+    operator infix -(other: Vector4): Vector4 {
+        return Vector4(this.x - other.x, this.y - other.y, this.z - other.z, this.w - other.w);
+    };
+
+    operator infix *(scale: Float): Vector4 {
+        return Vector4(this.x * scale, this.y * scale, this.z * scale, this.w * scale);
+    };
+
+    operator infix /(scale: Float): Vector4 {
+        return Vector4(this.x / scale, this.y / scale, this.z / scale, this.w / scale);
+    };
+
+    method dot(other: Vector4): Float {
+        return this.x * other.x + this.y * other.y + this.z * other.z + this.w * other.w;
+    };
+
+    operator infix ==(other: Vector4): Bool {
+        return (this.x == other.x) && (this.y == other.y) && (this.z == other.z) && (this.w == other.w);
+    };
+
+    operator infix !=(other: Vector4): Bool {
+        return (this.x != other.x) || (this.y != other.y) || (this.z != other.z) || (this.w != other.w);
+    };
+};
+
+method main(): Int {
+    let origin: Vector2 -> Vector2(20.0, 20.0);
+    let edge: Vector2 -> Vector2(80.0, 0.0);
+    let down: Vector2 -> Vector2(0.0, 80.0);
+    let topLeft: Vector2 -> origin;
+    let topRight: Vector2 -> origin + edge;
+    let bottomRight: Vector2 -> topRight + down;
+    let bottomLeft: Vector2 -> origin + down;
+    println(topLeft.x);
+    println(topLeft.y);
+    println(topRight.x);
+    println(topRight.y);
+    println(bottomRight.x);
+    println(bottomRight.y);
+    println(bottomLeft.x);
+    println(bottomLeft.y);
+    println(edge.x);
+    println(edge.y);
+    println(edge.x * edge.x);
+    println(edge.y * edge.y);
+    println((edge.x * edge.x) + (edge.y * edge.y));
+    let dot: Float -> edge.dot(edge);
+    println(dot);
+    let scaled: Vector2 -> edge * 0.5;
+    println(scaled.x);
+    println(scaled.y);
+    if (topLeft == origin) {
+        println("Vector2 equality OK");
+    }
+    if (topLeft != topRight) {
+        println("Vector2 inequality OK");
+    }
+    let v2sub: Vector2 -> topRight - origin;
+    let v2half: Vector2 -> v2sub / 2.0;
+    let v2neg: Vector2 -> -v2half;
+    println(v2neg.x);
+    println(v2neg.y);
+
+    let a3: Vector3 -> Vector3(1.0, 2.0, 3.0);
+    let b3: Vector3 -> Vector3(4.0, 5.0, 6.0);
+    let sum3: Vector3 -> a3 + b3;
+    let diff3: Vector3 -> b3 - a3;
+    let scaled3: Vector3 -> sum3 * 2.0;
+    let divided3: Vector3 -> scaled3 / 2.0;
+    let neg3: Vector3 -> -a3;
+    println(divided3.x);
+    println(divided3.y);
+    println(divided3.z);
+    println(neg3.x);
+
+    let a4: Vector4 -> Vector4(1.0, 2.0, 3.0, 4.0);
+    let b4: Vector4 -> Vector4(5.0, 6.0, 7.0, 8.0);
+    let sum4: Vector4 -> a4 + b4;
+    let diff4: Vector4 -> sum4 - a4;
+    let scaled4: Vector4 -> diff4 * 2.0;
+    let divided4: Vector4 -> scaled4 / 2.0;
+    let neg4: Vector4 -> -a4;
+    println(divided4.x);
+    println(divided4.y);
+    println(divided4.z);
+    println(divided4.w);
+    println(neg4.w);
+    return 0;
+};

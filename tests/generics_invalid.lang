@@ -122,6 +122,32 @@ class ResolvedMethod() : FirstMethodSource() & SecondMethodSource() {
     };
 };
 
+class FirstMethodRoot() {
+    method hiddenByBranch(value: Int): Int {
+        return value;
+    };
+};
+
+class FirstMethodBranch() : FirstMethodRoot() {
+    method hiddenByBranch(value: Int): Int {
+        return value;
+    };
+};
+
+class SecondMethodRoot() {
+    method hiddenByBranch(value: Int): Int {
+        return value;
+    };
+};
+
+class SecondMethodBranch() : SecondMethodRoot() {
+    method hiddenByBranch(value: Int): Int {
+        return value;
+    };
+};
+
+class AmbiguousAfterBranchOverrides() : FirstMethodBranch() & SecondMethodBranch();
+
 method ambiguousMethodCall(): Int {
     let value: AmbiguousMethods -> AmbiguousMethods();
     return value.shared(1);
@@ -144,10 +170,10 @@ class StringMethodSource() {
     method select(value: String): Int;
 };
 
-class SelectableMethods() : IntMethodSource() & StringMethodSource();
+class AmbiguousDifferentSignatureMethods() : IntMethodSource() & StringMethodSource();
 
-method selectsMatchingSignature(): Int {
-    let value: SelectableMethods -> SelectableMethods();
+method rejectsSignatureBasedSelection(): Int {
+    let value: AmbiguousDifferentSignatureMethods -> AmbiguousDifferentSignatureMethods();
     return value.select(1);
 };
 
@@ -228,3 +254,14 @@ method ambiguousOperatorCall(): Int {
     let value: AmbiguousOperators -> AmbiguousOperators();
     return value + 1;
 };
+
+
+nonnull class NonNullInheritanceRoot();
+
+class NullableChildOfNonNull() : NonNullInheritanceRoot();
+
+method rejectNullForInheritedNonNull(): NullableChildOfNonNull {
+    return null;
+};
+
+nullable class ExplicitlyNullableChildOfNonNull() : NonNullInheritanceRoot();

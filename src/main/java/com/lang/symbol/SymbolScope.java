@@ -24,21 +24,25 @@ public class SymbolScope {
 
     public SymbolScope getParent() { return parent; }
 
-    public void putLocal(String name, Symbol symbol) { locals.put(name, symbol); }
+    public void putLocal(String name, Symbol symbol) {
+        locals.put(name, symbol);
+    }
 
-    public Symbol getLocal(String name) { return locals.get(name); }
+    public Symbol getLocal(String name) {
+        return locals.get(name);
+    }
 
-    public boolean hasLocal(String name) { return locals.containsKey(name); }
+    public boolean hasLocal(String name) { return getLocal(name) != null; }
 
     public Symbol resolveLocal(String name) {
-        Symbol symbol = locals.get(name);
+        Symbol symbol = getLocal(name);
         if (symbol != null) { return symbol; }
         if (parent != null) { return parent.resolveLocal(name); }
         return null;
     }
 
     public Symbol resolve(String name) {
-        Symbol symbol = locals.get(name);
+        Symbol symbol = getLocal(name);
         if (symbol != null) { return symbol; }
         if (parent != null) { return parent.resolve(name); }
         return null;
@@ -62,7 +66,8 @@ public class SymbolScope {
             SymbolScope level = chain.get(i);
             Map<String, Symbol> kept = new LinkedHashMap<>();
             for (Map.Entry<String, Symbol> entry : level.locals.entrySet()) {
-                if (!shadowed.contains(entry.getKey())) { kept.put(entry.getKey(), entry.getValue()); }
+                if (!shadowed.contains(entry.getKey()))
+                    kept.put(entry.getKey(), entry.getValue());
             }
             keptPerLevel.add(kept);
             shadowed.addAll(level.locals.keySet());
@@ -86,9 +91,7 @@ public class SymbolScope {
 
         SymbolScope current = this.parent;
         while (current != null) {
-            for (Map.Entry<String, Symbol> entry : current.locals.entrySet()) {
-                copy.locals.putIfAbsent(entry.getKey(), entry.getValue());
-            }
+            current.locals.forEach(copy.locals::putIfAbsent);
             current = current.parent;
         }
         return copy;
@@ -124,6 +127,6 @@ public class SymbolScope {
 
     @Override
     public String toString() { return "Scope{" + name +
-            ", locals=" + locals.keySet() +
+            ", locals=" + visibleNames() +
             "}"; }
 }

@@ -3,39 +3,39 @@ class Vector2(x: Float, y: Float) {
     public field y: Float -> y;
 
     operator prefix +(): Vector2 {
-        return Vector2(x, y);
+        return Vector2(this.x, this.y);
     };
 
     operator prefix -(): Vector2 {
-        return Vector2(-x, -y);
+        return Vector2(-this.x, -this.y);
     };
 
     operator infix +(other: Vector2): Vector2 {
-        return Vector2(x + other.x, y + other.y);
+        return Vector2(this.x + other.x, this.y + other.y);
     };
 
     operator infix -(other: Vector2): Vector2 {
-        return Vector2(x - other.x, y - other.y);
+        return Vector2(this.x - other.x, this.y - other.y);
     };
 
     operator infix *(scale: Float): Vector2 {
-        return Vector2(x * scale, y * scale);
+        return Vector2(this.x * scale, this.y * scale);
     };
 
     operator infix /(scale: Float): Vector2 {
-        return Vector2(x / scale, y / scale);
+        return Vector2(this.x / scale, this.y / scale);
     };
 
-    operator infix *(other: Vector2): Float {
-        return x * other.x + y * other.y;
+    method dot(other: Vector2): Float {
+        return (this.x * other.x) + (this.y * other.y);
     };
 
     operator infix ==(other: Vector2): Bool {
-        return (x == other.x) && (y == other.y);
+        return (this.x == other.x) && (this.y == other.y);
     };
 
     operator infix !=(other: Vector2): Bool {
-        return (x != other.x) || (y != other.y);
+        return (this.x != other.x) || (this.y != other.y);
     };
 };
 
@@ -45,39 +45,39 @@ class Vector3(x: Float, y: Float, z: Float) {
     public field z: Float -> z;
 
     operator prefix +(): Vector3 {
-        return Vector3(x, y, z);
+        return Vector3(this.x, this.y, this.z);
     };
 
     operator prefix -(): Vector3 {
-        return Vector3(-x, -y, -z);
+        return Vector3(-this.x, -this.y, -this.z);
     };
 
     operator infix +(other: Vector3): Vector3 {
-        return Vector3(x + other.x, y + other.y, z + other.z);
+        return Vector3(this.x + other.x, this.y + other.y, this.z + other.z);
     };
 
     operator infix -(other: Vector3): Vector3 {
-        return Vector3(x - other.x, y - other.y, z - other.z);
+        return Vector3(this.x - other.x, this.y - other.y, this.z - other.z);
     };
 
     operator infix *(scale: Float): Vector3 {
-        return Vector3(x * scale, y * scale, z * scale);
+        return Vector3(this.x * scale, this.y * scale, this.z * scale);
     };
 
     operator infix /(scale: Float): Vector3 {
-        return Vector3(x / scale, y / scale, z / scale);
+        return Vector3(this.x / scale, this.y / scale, this.z / scale);
     };
 
-    operator infix *(other: Vector3): Float {
-        return x * other.x + y * other.y + z * other.z;
+    method dot(other: Vector3): Float {
+        return this.x * other.x + this.y * other.y + this.z * other.z;
     };
 
     operator infix ==(other: Vector3): Bool {
-        return (x == other.x) && (y == other.y) && (z == other.z);
+        return (this.x == other.x) && (this.y == other.y) && (this.z == other.z);
     };
 
     operator infix !=(other: Vector3): Bool {
-        return (x != other.x) || (y != other.y) || (z != other.z);
+        return (this.x != other.x) || (this.y != other.y) || (this.z != other.z);
     };
 };
 
@@ -88,50 +88,38 @@ class Vector4(x: Float, y: Float, z: Float, w: Float) {
     public field w: Float -> w;
 
     operator prefix +(): Vector4 {
-        return Vector4(x, y, z, w);
+        return Vector4(this.x, this.y, this.z, this.w);
     };
 
     operator prefix -(): Vector4 {
-        return Vector4(-x, -y, -z, -w);
+        return Vector4(-this.x, -this.y, -this.z, -this.w);
     };
 
     operator infix +(other: Vector4): Vector4 {
-        return Vector4(x + other.x, y + other.y, z + other.z, w + other.w);
+        return Vector4(this.x + other.x, this.y + other.y, this.z + other.z, this.w + other.w);
     };
 
     operator infix -(other: Vector4): Vector4 {
-        return Vector4(x - other.x, y - other.y, z - other.z, w - other.w);
+        return Vector4(this.x - other.x, this.y - other.y, this.z - other.z, this.w - other.w);
     };
 
     operator infix *(scale: Float): Vector4 {
-        return Vector4(x * scale, y * scale, z * scale, w * scale);
+        return Vector4(this.x * scale, this.y * scale, this.z * scale, this.w * scale);
     };
 
     operator infix /(scale: Float): Vector4 {
-        return Vector4(x / scale, y / scale, z / scale, w / scale);
+        return Vector4(this.x / scale, this.y / scale, this.z / scale, this.w / scale);
     };
 
-    operator infix *(other: Vector4): Float {
-        return x * other.x + y * other.y + z * other.z + w * other.w;
+    method dot(other: Vector4): Float {
+        return this.x * other.x + this.y * other.y + this.z * other.z + this.w * other.w;
     };
 
     operator infix ==(other: Vector4): Bool {
-        return (x == other.x) && (y == other.y) && (z == other.z) && (w == other.w);
+        return (this.x == other.x) && (this.y == other.y) && (this.z == other.z) && (this.w == other.w);
     };
 
     operator infix !=(other: Vector4): Bool {
-        return (x != other.x) || (y != other.y) || (z != other.z) || (w != other.w);
+        return (this.x != other.x) || (this.y != other.y) || (this.z != other.z) || (this.w != other.w);
     };
-};
-
-operator infix *(scale: Float, vector: Vector2): Vector2 {
-    return Vector2(vector.x * scale, vector.y * scale);
-};
-
-operator infix *(scale: Float, vector: Vector3): Vector3 {
-    return Vector3(vector.x * scale, vector.y * scale, vector.z * scale);
-};
-
-operator infix *(scale: Float, vector: Vector4): Vector4 {
-    return Vector4(vector.x * scale, vector.y * scale, vector.z * scale, vector.w * scale);
 };

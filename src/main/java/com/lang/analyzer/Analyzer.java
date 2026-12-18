@@ -1,11 +1,9 @@
-// ./src/main/java/com/lang/analyzer/Analyzer.java
 package com.lang.analyzer;
 
 import static com.lang.analyzer.AnalyzingErrorCode.*;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import com.lang.ast.*;
@@ -22,6 +20,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
     private ClassSymbol currentClass;
     private CallableSymbol currentCallable;
     private SymbolScope scope;
+    private int loopDepth;
 
     public Analyzer(SymbolTable table, CompilationUnit unit) {
         this.table = table;
@@ -42,11 +41,17 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
     }
 
     private void checkLinkedSymbols() {
+        checkCircularInheritance();
         for (ClassDecl declaration : unit.getClasses()) {
             if (declaration.symbol == null || !declaration.symbol.isClass())
                 continue;
             ClassSymbol symbol = declaration.symbol.asClass();
+            checkNullabilityInheritance(symbol);
+            checkRedundantSupers(declaration, symbol);
             checkOverrides(symbol);
+            checkAmbiguousFields(symbol);
+            checkAmbiguousMethods(symbol);
+            checkAmbiguousOperators(symbol);
             checkDuplicatedMethods(symbol);
             checkDuplicatedFields(symbol);
             checkDuplicatedOperators(symbol);
@@ -59,6 +64,210 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 .filter(operator -> operator != null)
                 .toList();
         checkGlobalOperators(globalOperators);
+    }
+
+    private void checkAmbiguousFields(ClassSymbol symbol) {
+        List<ClassSymbol> parents = symbol.getBaseSupers();
+        Set<String> reported = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < parents.size(); i++) {
+            List<FieldSymbol> leftFields = declaredFieldsInHierarchy(parents.get(i));
+            for (int j = i + 1; j < parents.size(); j++) {
+                List<FieldSymbol> rightFields = declaredFieldsInHierarchy(parents.get(j));
+                for (FieldSymbol left : leftFields) {
+                    if (hasDeclaredField(symbol, left.getName()))
+                        continue;
+                    for (FieldSymbol right : rightFields) {
+                        if (!left.getName().equals(right.getName())
+                                || left == right
+                                || !isAmbiguousOwners(
+                                        left.getDeclaringClass(), right.getDeclaringClass())
+                                || !isAccessible(left)
+                                || !isAccessible(right))
+                            continue;
+
+                        String key = left.getName() + ":" + ownerPairKey(left, right);
+                        if (reported.add(key)) {
+                            reportAmbiguousClassMember(
+                                    symbol, left.getName(),
+                                    left.getDeclaringClass(), right.getDeclaringClass());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void checkAmbiguousMethods(ClassSymbol symbol) {
+        List<ClassSymbol> parents = symbol.getBaseSupers();
+        Set<String> reported = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < parents.size(); i++) {
+            List<MethodSymbol> leftMethods = declaredMethodsInHierarchy(parents.get(i));
+            for (int j = i + 1; j < parents.size(); j++) {
+                List<MethodSymbol> rightMethods = declaredMethodsInHierarchy(parents.get(j));
+                for (MethodSymbol left : leftMethods) {
+                    for (MethodSymbol right : rightMethods) {
+                        if (!left.getName().equals(right.getName())
+                                || hasDeclaredMethod(symbol, left)
+                                || left == right
+                                || !isAmbiguousOwners(
+                                        left.getDeclaringClass(), right.getDeclaringClass())
+                                || !isAccessible(left)
+                                || !isAccessible(right))
+                            continue;
+
+                        String key = left.getName() + ":" + ownerPairKey(left, right);
+                        if (reported.add(key)) {
+                            reportAmbiguousClassMember(
+                                    symbol, left.getName(),
+                                    callableDescription(left), callableDescription(right));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void checkAmbiguousOperators(ClassSymbol symbol) {
+        List<ClassSymbol> parents = symbol.getBaseSupers();
+        Set<String> reported = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < parents.size(); i++) {
+            List<OperatorSymbol> leftOperators = declaredOperatorsInHierarchy(parents.get(i));
+            for (int j = i + 1; j < parents.size(); j++) {
+                List<OperatorSymbol> rightOperators =
+                        declaredOperatorsInHierarchy(parents.get(j));
+                for (OperatorSymbol left : leftOperators) {
+                    for (OperatorSymbol right : rightOperators) {
+                        if (left.getKind() != right.getKind()
+                                || !left.getLexeme().equals(right.getLexeme())
+                                || hasDeclaredOperator(symbol, left)
+                                || left == right
+                                || !isAmbiguousOwners(
+                                        left.getDeclaringClass(), right.getDeclaringClass())
+                                || !isAccessible(left)
+                                || !isAccessible(right))
+                            continue;
+
+                        String key = left.getKind() + ":" + left.getLexeme()
+                                + ":" + ownerPairKey(left, right);
+                        if (reported.add(key)) {
+                            reportAmbiguousClassMember(
+                                    symbol, left.getName(),
+                                    callableDescription(left), callableDescription(right));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private List<FieldSymbol> declaredFieldsInHierarchy(ClassSymbol root) {
+        List<FieldSymbol> fields = new ArrayList<>();
+        for (ClassSymbol cls : classHierarchy(root))
+            fields.addAll(cls.getDeclaredFields());
+        return fields.stream()
+                .filter(candidate -> fields.stream().noneMatch(other ->
+                        other != candidate
+                                && other.getName().equals(candidate.getName())
+                                && hidesInheritedMember(other, candidate)))
+                .toList();
+    }
+
+    private List<MethodSymbol> declaredMethodsInHierarchy(ClassSymbol root) {
+        List<MethodSymbol> methods = new ArrayList<>();
+        for (ClassSymbol cls : classHierarchy(root))
+            methods.addAll(cls.getDeclaredMethods());
+        return methods.stream()
+                .filter(candidate -> methods.stream().noneMatch(other ->
+                        other != candidate
+                                && other.getName().equals(candidate.getName())
+                                && hidesInheritedMember(other, candidate)))
+                .toList();
+    }
+
+    private List<OperatorSymbol> declaredOperatorsInHierarchy(ClassSymbol root) {
+        List<OperatorSymbol> operators = new ArrayList<>();
+        for (ClassSymbol cls : classHierarchy(root))
+            operators.addAll(cls.getDeclaredOperators());
+        return operators.stream()
+                .filter(candidate -> operators.stream().noneMatch(other ->
+                        other != candidate
+                                && other.getKind() == candidate.getKind()
+                                && other.getLexeme().equals(candidate.getLexeme())
+                                && hidesInheritedMember(other, candidate)))
+                .toList();
+    }
+
+    private boolean hidesInheritedMember(MemberSymbol visible, MemberSymbol inherited) {
+        ClassSymbol visibleOwner = visible.getDeclaringClass();
+        ClassSymbol inheritedOwner = inherited.getDeclaringClass();
+        return visibleOwner != null && inheritedOwner != null
+                && visibleOwner != inheritedOwner
+                && table.isSubtype(visibleOwner, inheritedOwner);
+    }
+
+    private List<ClassSymbol> classHierarchy(ClassSymbol root) {
+        List<ClassSymbol> hierarchy = new ArrayList<>();
+        Set<ClassSymbol> seen = new java.util.LinkedHashSet<>();
+        collectClassHierarchy(root, hierarchy, seen);
+        return hierarchy;
+    }
+
+    private void collectClassHierarchy(
+            ClassSymbol symbol, List<ClassSymbol> hierarchy, Set<ClassSymbol> seen) {
+        if (symbol == null || !seen.add(symbol))
+            return;
+        hierarchy.add(symbol);
+        for (ClassSymbol parent : symbol.getBaseSupers())
+            collectClassHierarchy(parent, hierarchy, seen);
+    }
+
+    private boolean hasDeclaredField(ClassSymbol symbol, String name) {
+        return symbol.getDeclaredFields().stream()
+                .anyMatch(field -> field.getName().equals(name));
+    }
+
+    private boolean hasDeclaredMethod(ClassSymbol symbol, MethodSymbol candidate) {
+        return symbol.getDeclaredMethods().stream()
+                .anyMatch(method -> method.getName().equals(candidate.getName()));
+    }
+
+    private boolean hasDeclaredOperator(ClassSymbol symbol, OperatorSymbol candidate) {
+        return symbol.getDeclaredOperators().stream()
+                .anyMatch(operator -> operator.getKind() == candidate.getKind()
+                        && operator.getLexeme().equals(candidate.getLexeme()));
+    }
+
+    private boolean isAmbiguousOwners(ClassSymbol first, ClassSymbol second) {
+        return first != null && second != null && first != second
+                && !table.isSubtype(first, second)
+                && !table.isSubtype(second, first);
+    }
+
+    private String ownerPairKey(MemberSymbol first, MemberSymbol second) {
+        String firstOwner = first.getDeclaringClass().getName();
+        String secondOwner = second.getDeclaringClass().getName();
+        return firstOwner.compareTo(secondOwner) < 0
+                ? firstOwner + ":" + secondOwner
+                : secondOwner + ":" + firstOwner;
+    }
+
+    private String callableDescription(CallableSymbol callable) {
+        ClassSymbol owner = callable.getDeclaringClass();
+        return (owner != null ? owner.getName() : "<global>") + "("
+                + String.join(", ", parameterTypes(callable).stream()
+                        .map(this::typeName).toList())
+                + ")";
+    }
+
+    private void reportAmbiguousClassMember(
+            ClassSymbol symbol, String name, ClassSymbol firstOwner, ClassSymbol secondOwner) {
+        reportAmbiguousClassMember(
+                symbol, name, firstOwner.getName(), secondOwner.getName());
+    }
+
+    private void reportAmbiguousClassMember(
+            ClassSymbol symbol, String name, String firstCandidate, String secondCandidate) {
+        error(symbol.node, AMBIGUOUS_MEMBER.format(name, firstCandidate, secondCandidate));
     }
 
     private void checkGlobalMemberDuplicates() {
@@ -95,8 +304,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         for (MethodSymbol method : table.getMethods()) {
             if (declaredMethods.contains(method)) {
                 boolean duplicated = previousMethods.stream()
-                        .anyMatch(previous -> previous.getName().equals(method.getName())
-                                && sameParameterTypes(method, previous));
+                        .anyMatch(previous -> previous.getName().equals(method.getName()));
                 if (duplicated) {
                     error(method.node, DUPLICATED_METHOD.format(method.getName(), "global"));
                 } else {
@@ -113,6 +321,91 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         }
     }
 
+    private void checkCircularInheritance() {
+        java.util.Map<ClassSymbol, Integer> states = new java.util.IdentityHashMap<>();
+        Set<ClassSymbol> reported = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<>());
+        for (ClassDecl declaration : unit.getClasses()) {
+            if (declaration.symbol != null && declaration.symbol.isClass())
+                visitInheritance(declaration.symbol.asClass(), states, reported);
+        }
+    }
+
+    private void visitInheritance(
+            ClassSymbol symbol,
+            java.util.Map<ClassSymbol, Integer> states,
+            Set<ClassSymbol> reported) {
+        Integer state = states.get(symbol);
+        if (state != null) {
+            if (state == 1 && reported.add(symbol)) {
+                error(symbol.node, CIRCULAR_INHERITANCE.format(
+                        symbol.getName(), symbol.getName()));
+            }
+            return;
+        }
+
+        states.put(symbol, 1);
+        for (ClassSymbol parent : symbol.getBaseSupers()) {
+            Integer parentState = states.get(parent);
+            if (parentState != null && parentState == 1) {
+                if (reported.add(symbol)) {
+                    error(symbol.node, CIRCULAR_INHERITANCE.format(
+                            symbol.getName(), parent.getName()));
+                }
+            } else if (parentState == null) {
+                visitInheritance(parent, states, reported);
+            }
+        }
+        states.put(symbol, 2);
+    }
+
+    private void checkRedundantSupers(ClassDecl declaration, ClassSymbol symbol) {
+        if (declaration.supers == null || declaration.supers.size() < 2)
+            return;
+
+        List<SuperDecl> supers = declaration.supers;
+        for (int i = 0; i < supers.size(); i++) {
+            SuperDecl firstDecl = supers.get(i);
+            if (firstDecl == null || firstDecl.symbol == null)
+                continue;
+            Symbol firstType = firstDecl.symbol.asSuper().getType();
+            ClassSymbol first = table.getBaseClass(firstType);
+            if (first == null)
+                continue;
+
+            for (int j = 0; j < supers.size(); j++) {
+                if (i == j)
+                    continue;
+                SuperDecl secondDecl = supers.get(j);
+                if (secondDecl == null || secondDecl.symbol == null)
+                    continue;
+                Symbol secondType = secondDecl.symbol.asSuper().getType();
+                ClassSymbol second = table.getBaseClass(secondType);
+                if (second == null || first == second)
+                    continue;
+
+                // If first inherits second, declaring second directly is redundant.
+                if (table.isSubtype(first, second)
+                        && !table.isSubtype(second, first)) {
+                    warning(secondDecl, REDUNDANT_SUPERCLASS.format(
+                            second.getName(), first.getName()));
+                }
+            }
+        }
+    }
+
+    private void checkNullabilityInheritance(ClassSymbol symbol) {
+        if (!symbol.hasModifier(Modifier.NULLABLE))
+            return;
+        for (ClassSymbol parent : symbol.getBaseSupers()) {
+            if (!table.isNullable(parent)) {
+                error(symbol.node, NULLABLE_CLASS_EXTENDS_NONNULL.format(
+                        symbol.getName(), parent.getName()));
+                return;
+            }
+        }
+    }
+
     private void checkOverrides(ClassSymbol symbol) {
         for (MethodSymbol method : symbol.getDeclaredMethods()) {
             List<Symbol> parameterTypes = parameterTypes(method);
@@ -121,19 +414,16 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
 
             Set<MethodSymbol> checkedInherited = new java.util.LinkedHashSet<>();
             for (ClassSymbol parent : symbol.getBaseSupers()) {
-                List<MethodSymbol> inheritedMethods = table.findMethod(
-                        parent, method.getName(), parameterTypes);
-                for (MethodSymbol inherited : inheritedMethods) {
-                    if (!checkedInherited.add(inherited))
+                List<MethodSymbol> inheritedByName = table.findMethod(parent, method.getName());
+                for (MethodSymbol inherited : inheritedByName) {
+                    if (!checkedInherited.add(inherited) || !isOverridable(inherited))
                         continue;
-                    if (method.getType() == null || inherited.getType() == null)
+                    if (!matchesOverrideSignature(method, inherited)) {
+                        error(method.node, INVALID_OVERRIDE_SIGNATURE.format(method.getName()));
                         continue;
-                    if (!table.isAssignable(method.getType(), inherited.getType())) {
-                        error(method.node, INVALID_OVERRIDE.format(
-                                method.getType().getName(),
-                                method.getName(),
-                                inherited.getType().getName()));
                     }
+                    checkOverrideModifiers(method, inherited);
+                    checkOverrideReturnType(method, inherited);
                 }
             }
         }
@@ -145,21 +435,85 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
 
             Set<OperatorSymbol> checkedInherited = new java.util.LinkedHashSet<>();
             for (ClassSymbol parent : symbol.getBaseSupers()) {
-                List<OperatorSymbol> inheritedOperators = table.findOperator(
-                        parent, operator.getKind(), operator.getOperator(), parameterTypes);
-                for (OperatorSymbol inherited : inheritedOperators) {
-                    if (!checkedInherited.add(inherited))
+                List<OperatorSymbol> inheritedByOperator = table.findOperator(
+                        parent, operator.getKind(), operator.getOperator());
+                for (OperatorSymbol inherited : inheritedByOperator) {
+                    if (!checkedInherited.add(inherited) || !isOverridable(inherited))
                         continue;
-                    if (operator.getType() == null || inherited.getType() == null)
+                    if (!matchesOverrideSignature(operator, inherited)) {
+                        error(operator.node, INVALID_OVERRIDE_SIGNATURE.format(operator.getName()));
                         continue;
-                    if (!table.isAssignable(operator.getType(), inherited.getType())) {
-                        error(operator.node, INVALID_OVERRIDE.format(
-                                operator.getType().getName(),
-                                operator.getName(),
-                                inherited.getType().getName()));
                     }
+                    checkOverrideModifiers(operator, inherited);
+                    checkOverrideReturnType(operator, inherited);
                 }
             }
+        }
+    }
+
+    private boolean matchesOverrideSignature(
+            CallableSymbol overriding, CallableSymbol inherited) {
+        List<Symbol> overridingTypes = parameterTypes(overriding);
+        List<Symbol> inheritedTypes = parameterTypes(inherited);
+        if (overridingTypes == null || inheritedTypes == null
+                || overridingTypes.size() != inheritedTypes.size())
+            return false;
+
+        boolean exact = true;
+        for (int i = 0; i < overridingTypes.size(); i++) {
+            if (!table.isSametype(overridingTypes.get(i), inheritedTypes.get(i))) {
+                exact = false;
+                break;
+            }
+        }
+        if (exact)
+            return true;
+
+        for (int i = 0; i < overridingTypes.size(); i++) {
+            if (!table.isAssignable(overridingTypes.get(i), inheritedTypes.get(i)))
+                return false;
+        }
+        return true;
+    }
+
+    private boolean isOverridable(MemberSymbol inherited) {
+        // Private members are not inherited as override contracts.
+        return !table.isPrivate(inherited);
+    }
+
+    private void checkOverrideModifiers(
+            CallableSymbol overriding, CallableSymbol inherited) {
+        if (table.isPublic(inherited) && !table.isPublic(overriding)) {
+            error(overriding.node, INVALID_OVERRIDE_VISIBILITY.format(
+                    overriding.getName()));
+        }
+
+        // Compare effective return nullability, combining callable and return-type modifiers.
+        if (!isNullableReturn(inherited) && isNullableReturn(overriding)) {
+            error(overriding.node, INVALID_OVERRIDE_NULLABILITY.format(
+                    overriding.getName()));
+        }
+    }
+
+    private boolean isNullableReturn(CallableSymbol callable) {
+        Symbol returnType = callable.getType();
+        if (returnType == null)
+            return table.isNullable(callable);
+        return table.isNullable(callable) && table.isNullable(returnType);
+    }
+
+    private void checkOverrideReturnType(
+            CallableSymbol overriding, CallableSymbol inherited) {
+        Symbol returnType = overriding.getType();
+        Symbol inheritedReturnType = inherited.getType();
+        if (returnType == null || inheritedReturnType == null)
+            return;
+
+        if (!table.isAssignable(returnType, inheritedReturnType)) {
+            error(overriding.node, INVALID_OVERRIDE.format(
+                    returnType.getName(),
+                    overriding.getName(),
+                    inheritedReturnType.getName()));
         }
     }
 
@@ -169,8 +523,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             MethodSymbol method = methods.get(i);
             for (int j = 0; j < i; j++) {
                 MethodSymbol previous = methods.get(j);
-                if (method.getName().equals(previous.getName())
-                        && sameParameterTypes(method, previous)) {
+                if (method.getName().equals(previous.getName())) {
                     error(method.node, DUPLICATED_METHOD.format(
                             method.getName(), symbol.getName()));
                     break;
@@ -242,29 +595,16 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
 
     private boolean isDuplicateOperator(OperatorSymbol operator, OperatorSymbol previous) {
         return operator.getKind() == previous.getKind()
-                && operator.getLexeme().equals(previous.getLexeme())
-                && sameParameterTypes(operator, previous);
+                && operator.getLexeme().equals(previous.getLexeme());
     }
 
     private void reportDuplicatedOperator(OperatorSymbol operator, String scopeName) {
         error(operator.node, DUPLICATED_OPERATOR.format(operator.getName(), scopeName));
     }
 
-    private boolean sameParameterTypes(CallableSymbol left, CallableSymbol right) {
-        List<Symbol> leftTypes = parameterTypes(left);
-        List<Symbol> rightTypes = parameterTypes(right);
-        if (leftTypes == null || rightTypes == null || leftTypes.size() != rightTypes.size())
-            return false;
-        for (int i = 0; i < leftTypes.size(); i++) {
-            if (!table.isSametype(leftTypes.get(i), rightTypes.get(i)))
-                return false;
-        }
-        return true;
-    }
-
     private List<Symbol> parameterTypes(CallableSymbol callable) {
         List<Symbol> types = new ArrayList<>();
-        for (ParameterSymbol parameter : callable.getParameters().values()) {
+        for (ParameterSymbol parameter : callable.getParameters()) {
             Symbol type = parameter.getType();
             if (type == null)
                 return null;
@@ -300,12 +640,12 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         return table.resolve(type, typeSubstitutions(), null);
     }
 
-    private Map<String, Symbol> typeSubstitutions() {
-        Map<String, Symbol> substitutions = new java.util.LinkedHashMap<>();
+    private List<Symbol> typeSubstitutions() {
+        List<Symbol> substitutions = new ArrayList<>();
         if (currentClass != null)
-            substitutions.putAll(currentClass.getTypeParameters());
+            table.putTypeParameters(substitutions, currentClass.getTypeParameters());
         if (currentCallable != null)
-            substitutions.putAll(currentCallable.getTypeParameters());
+            table.putTypeParameters(substitutions, currentCallable.getTypeParameters());
         return substitutions;
     }
 
@@ -327,17 +667,17 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         return result != null && isCallable(result.getRaw()) && result.getType() == null;
     }
 
-    private Symbol substituteType(Symbol type, Map<String, Symbol> substitutions) {
+    private Symbol substituteType(Symbol type, List<Symbol> substitutions) {
         return substituteType(type, substitutions, new java.util.LinkedHashSet<>());
     }
 
     private Symbol substituteType(
-            Symbol type, Map<String, Symbol> substitutions, Set<String> resolving) {
+            Symbol type, List<Symbol> substitutions, Set<String> resolving) {
         if (type == null || substitutions == null || substitutions.isEmpty())
             return type;
         if (type.isTypeParameter()) {
             String name = type.getName();
-            Symbol replacement = substitutions.get(name);
+            Symbol replacement = table.getSubstitution(substitutions, name);
             if (replacement == null || replacement == type || !resolving.add(name))
                 return type;
             return substituteType(replacement, substitutions, resolving);
@@ -346,13 +686,13 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             return type;
 
         ParameterizedSymbol parameterized = type.asParameterized();
-        Map<String, Symbol> arguments = new java.util.LinkedHashMap<>();
+        List<Symbol> arguments = new ArrayList<>();
         boolean changed = false;
-        for (Map.Entry<String, Symbol> argument : parameterized.getTypeArguments().entrySet()) {
-            Symbol substituted = substituteType(argument.getValue(), substitutions,
+        for (Symbol argument : parameterized.getTypeArguments()) {
+            Symbol substituted = substituteType(argument, substitutions,
                     new java.util.LinkedHashSet<>(resolving));
-            arguments.put(argument.getKey(), substituted);
-            changed |= substituted != argument.getValue();
+            arguments.add(substituted);
+            changed |= substituted != argument;
         }
         return changed
                 ? new ParameterizedSymbol(parameterized.getBase(), arguments)
@@ -394,6 +734,12 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         if (name == null || name.isEmpty() || symbol == null)
             return;
         scope.putLocal(name, symbol);
+    }
+
+    private void warning(Positioned p, String message) {
+        if (p == null)
+            return;
+        unit.addDiagnostic(TAG, Diagnostic.warning(p.getPosition(), message));
     }
 
     private void error(Positioned p, String message) {
@@ -450,7 +796,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         TypeParameterSymbol tp = declaration.symbol.asTypeParameter();
         if (tp == null)
             return null;
-        for (Symbol bound : tp.getBounds().values()) {
+        for (Symbol bound : tp.getBounds()) {
             if (bound == null)
                 error(declaration, UNRESOLVED_BOUND.format(tp.getName()));
         }
@@ -464,9 +810,29 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         SuperSymbol sup = declaration.symbol.asSuper();
         if (sup == null)
             return null;
+
         Symbol type = sup.getType();
-        if (type == null)
+        if (type == null) {
             error(declaration, UNRESOLVED_SUPER.format(sup.getName()));
+            return null;
+        }
+
+        ClassSymbol base = table.getBaseClass(type);
+        if (base == null)
+            return null;
+
+        List<Symbol> substitutions = new ArrayList<>();
+        if (type.isParameterized()) {
+            table.putTypeArguments(
+                    substitutions, base.getTypeParameters(),
+                    type.asParameterized().getTypeArguments());
+        } else {
+            table.putTypeParameters(substitutions, base.getTypeParameters());
+        }
+
+        List<Symbol> argumentTypes = collectArgumentTypes(declaration.arguments);
+        checkArguments(
+                declaration.arguments, argumentTypes, base, substitutions, declaration);
         return null;
     }
 
@@ -488,7 +854,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 return null;
             }
             inferredType = typeValueOf(result);
-            if (var.isNonnull() && result != null && result.isNullable()) {
+            if (table.isNonnull(var) && result != null && result.isNullable()) {
                 error(declaration.value, NULLABLE_VALUE_FOR_NONNULL.format(var.getName()));
             } else if (inferredType != null && declaredType != null
                     && !table.isAssignable(inferredType, declaredType)) {
@@ -529,30 +895,35 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
     private void analyzeCallable(CallableDecl declaration, CallableSymbol symbol) {
         CallableSymbol previousCallable = currentCallable;
         SymbolScope previousScope = scope;
+        int previousLoopDepth = loopDepth;
 
         currentCallable = symbol;
         scope = new SymbolScope("<callable " + symbol.getName() + ">");
+        loopDepth = 0;
 
-        if (currentClass != null) { declareLocal("this", currentClass); }
+        try {
+            if (currentClass != null) { declareLocal("this", currentClass); }
 
-        if (declaration.typeParameters != null)
-            declaration.typeParameters.forEach(this::visitTypeParameterDecl);
+            if (declaration.typeParameters != null)
+                declaration.typeParameters.forEach(this::visitTypeParameterDecl);
 
-        if (declaration.parameters != null)
-            declaration.parameters.forEach(this::visitParameterDecl);
+            if (declaration.parameters != null)
+                declaration.parameters.forEach(this::visitParameterDecl);
 
-        if (declaration.type != null) {
-            Symbol returnType = typeOf(declaration.type);
-            if (returnType == null) { error(declaration.type, UNRESOLVED_VARIABLE_TYPE.format(symbol.getName())); }
+            if (declaration.type != null) {
+                Symbol returnType = typeOf(declaration.type);
+                if (returnType == null) { error(declaration.type, UNRESOLVED_VARIABLE_TYPE.format(symbol.getName())); }
+            }
+
+            if (declaration instanceof MethodDecl funDecl && funDecl.body != null)
+                block(funDecl.body);
+            else if (declaration instanceof OperatorDecl opDecl && opDecl.body != null)
+                block(opDecl.body);
+        } finally {
+            loopDepth = previousLoopDepth;
+            currentCallable = previousCallable;
+            scope = previousScope;
         }
-
-        if (declaration instanceof MethodDecl funDecl && funDecl.body != null)
-            block(funDecl.body);
-        else if (declaration instanceof OperatorDecl opDecl && opDecl.body != null)
-            block(opDecl.body);
-
-        currentCallable = previousCallable;
-        scope = previousScope;
     }
 
     @Override
@@ -667,16 +1038,30 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             error(s.condition, CONDITION_MUST_BE_BOOL.format(typeName(condType)));
         }
 
-        if (s.body != null)
-            stmt(s.body);
+        if (s.body != null) {
+            loopDepth++;
+            try {
+                stmt(s.body);
+            } finally {
+                loopDepth--;
+            }
+        }
         return null;
     }
 
     @Override
-    public Void visitBreakStmt(BreakStmt s) { return null; }
+    public Void visitBreakStmt(BreakStmt s) {
+        if (s != null && loopDepth == 0)
+            error(s, BREAK_OUTSIDE_LOOP.format());
+        return null;
+    }
 
     @Override
-    public Void visitContinueStmt(ContinueStmt s) { return null; }
+    public Void visitContinueStmt(ContinueStmt s) {
+        if (s != null && loopDepth == 0)
+            error(s, CONTINUE_OUTSIDE_LOOP.format());
+        return null;
+    }
 
     @Override
     public Void visitReturnStmt(ReturnStmt s) {
@@ -702,7 +1087,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         if (actual == null)
             return null;
 
-        if (currentCallable != null && currentCallable.isNonnull() && result.isNullable()) {
+        if (currentCallable != null && table.isNonnull(currentCallable) && result.isNullable()) {
             error(s.value, NULLABLE_VALUE_FOR_NONNULL.format(currentCallable.getName()));
         } else if (expected != null && !table.isAssignable(actual, expected)) {
             error(s.value, RETURN_TYPE_MISMATCH.format(typeName(expected), typeName(actual)));
@@ -721,7 +1106,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         String typeName = expr.getTypeName();
         Symbol sym = typeName != null ? table.getClass(typeName) : table.getAny();
         expr.symbol = sym;
-        return SymbolResult.of(sym, sym, Map.of(), expr.isNull());
+        return SymbolResult.of(sym, sym, List.of(), expr.isNull());
     }
 
     @Override
@@ -765,14 +1150,14 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         }
 
         expr.symbol = symbol;
-        Map<String, Symbol> substitutions = typeSubstitutions();
+        List<Symbol> substitutions = typeSubstitutions();
         Symbol type = isCallable(symbol)
                 ? null
                 : substituteType(table.unwrap(symbol) != null ? table.unwrap(symbol) : symbol,
                         substitutions);
         boolean nullable = !expr.name.source.equals("this")
                 && (symbol instanceof MemberSymbol member
-                        ? member.isNullable() && table.isNullable(type)
+                        ? table.isNullable(member) && table.isNullable(type)
                         : symbol.isParameter() && table.isNullable(type));
         return SymbolResult.of(symbol, type, substitutions, nullable);
     }
@@ -822,14 +1207,14 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             return null;
         }
 
-        Map<String, Symbol> substitutions = memberTypeSubstitutions(objectType, member);
+        List<Symbol> substitutions = memberTypeSubstitutions(objectType, member);
         Symbol memberType = isCallable(member)
                 ? null
                 : substituteType(table.unwrap(member), substitutions);
         expr.symbol = member;
         return SymbolResult.of(
                 member, memberType, substitutions,
-                member.isNullable()
+                table.isNullable(member)
                         && (memberType == null || table.isNullable(memberType)));
     }
 
@@ -869,13 +1254,6 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
 
         List<Symbol> argumentTypes = collectArgumentTypes(expr.arguments);
         List<CallableSymbol> candidates = callableCandidates(expr.callee, callable);
-        if (callable.isMethod()
-                && candidates.stream().noneMatch(candidate ->
-                        candidate.getParameters().size() == argumentTypes.size())) {
-            reportMethodArityMismatch(callable.getName(), candidates, argumentTypes.size(), expr);
-            return null;
-        }
-
         SymbolResult resolution = resolveCallableCall(
                 candidates, expr.typeArguments, argumentTypes, expr,
                 calleeResult.getSubstitutions());
@@ -895,7 +1273,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 selected != null ? selected : callable,
                 resolution.getType(),
                 resolution.getSubstitutions(),
-                (selected != null ? selected : callable).isNullable()
+                table.isNullable(selected != null ? selected : callable)
                         && table.isNullable(resolution.getType()));
     }
 
@@ -903,32 +1281,6 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         if (result == null)
             return null;
         return result.getType() != null ? result.getType() : result.getRaw();
-    }
-
-    private void reportMethodArityMismatch(
-            String name, List<CallableSymbol> candidates, int argumentCount, Positioned callSite) {
-        int closestArityDifference = candidates.stream()
-                .filter(CallableSymbol::isMethod)
-                .mapToInt(candidate -> Math.abs(
-                        candidate.getParameters().size() - argumentCount))
-                .min()
-                .orElse(0);
-
-        Set<String> suggestions = new java.util.LinkedHashSet<>();
-        for (CallableSymbol candidate : candidates) {
-            if (!candidate.isMethod()
-                    || Math.abs(candidate.getParameters().size() - argumentCount)
-                            != closestArityDifference)
-                continue;
-            String parameters = String.join(", ",
-                    candidate.getParameters().values().stream()
-                            .map(parameter -> typeName(parameter.getType()))
-                            .toList());
-            suggestions.add("'" + name + "(" + parameters + ")'");
-        }
-
-        error(callSite, METHOD_ARITY_MISMATCH.format(
-                name, argumentCount, String.join(" or ", suggestions)));
     }
 
     private List<CallableSymbol> callableCandidates(Expr callee, CallableSymbol callable) {
@@ -953,121 +1305,47 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             List<Typed> explicitTypeArguments,
             List<Symbol> argumentTypes,
             Positioned callSite,
-            Map<String, Symbol> inheritedSubstitutions) {
-        for (boolean allowAssignable : List.of(false, true)) {
-            List<SymbolResult> matches = new ArrayList<>();
-            for (CallableSymbol candidate : candidates) {
-                Map<String, Symbol> substitutions = callSubstitutions(
-                        candidate, explicitTypeArguments, argumentTypes, callSite,
-                        inheritedSubstitutions, false);
-                if (substitutions == null)
-                    continue;
+            List<Symbol> inheritedSubstitutions) {
+        if (candidates == null || candidates.isEmpty())
+            return null;
 
-                List<Symbol> parameterTypes = instantiatedParameterTypes(candidate, substitutions);
-                if (!matchesArguments(argumentTypes, parameterTypes, allowAssignable))
-                    continue;
-
-                Symbol returnType = substituteType(candidate.getType(), substitutions);
-                if (candidate.isClass() && returnType == null)
-                    returnType = new ParameterizedSymbol(candidate.asClass(),
-                            classTypeArguments(candidate.asClass(), substitutions));
-                matches.add(SymbolResult.of(
-                        candidate, returnType, substitutions,
-                        candidate.isNullable() && table.isNullable(returnType)));
-            }
-            if (!matches.isEmpty())
-                return chooseCallableMatch(matches, callSite);
-        }
-        return null;
-    }
-
-    private SymbolResult chooseCallableMatch(
-            List<SymbolResult> matches, Positioned callSite) {
-        List<SymbolResult> mostSpecific = new ArrayList<>(matches);
-        for (SymbolResult candidate : matches) {
-            for (SymbolResult other : matches) {
-                if (candidate == other)
-                    continue;
-                if (isMoreSpecific(other, candidate)) {
-                    mostSpecific.remove(candidate);
-                    break;
-                }
-            }
-        }
-
-        for (int i = 0; i < mostSpecific.size(); i++) {
-            for (int j = i + 1; j < mostSpecific.size(); j++) {
-                CallableSymbol first = mostSpecific.get(i).getRaw().asCallable();
-                CallableSymbol second = mostSpecific.get(j).getRaw().asCallable();
-                boolean sameSignature = sameParameterTypes(
-                        instantiatedParameterTypes(first, mostSpecific.get(i).getSubstitutions()),
-                        instantiatedParameterTypes(second, mostSpecific.get(j).getSubstitutions()));
-                if (sameSignature
-                        && first.getDeclaringClass() == second.getDeclaringClass())
-                    continue;
-                reportAmbiguousMember(
-                        first.getName(),
-                        callableDescription(first, mostSpecific.get(i)),
-                        callableDescription(second, mostSpecific.get(j)),
-                        callSite);
-                return mostSpecific.get(i);
-            }
-        }
-        return mostSpecific.get(0);
-    }
-
-    private boolean isMoreSpecific(SymbolResult candidate, SymbolResult other) {
-        CallableSymbol candidateCallable = candidate.getRaw().asCallable();
-        CallableSymbol otherCallable = other.getRaw().asCallable();
-        if (candidateCallable == null || otherCallable == null)
-            return false;
-
-        List<Symbol> candidateTypes = instantiatedParameterTypes(
-                candidateCallable, candidate.getSubstitutions());
-        List<Symbol> otherTypes = instantiatedParameterTypes(
-                otherCallable, other.getSubstitutions());
-        if (candidateTypes.size() != otherTypes.size())
-            return false;
-
-        boolean strict = false;
-        for (int i = 0; i < candidateTypes.size(); i++) {
-            Symbol candidateType = candidateTypes.get(i);
-            Symbol otherType = otherTypes.get(i);
-            if (table.isSametype(candidateType, otherType))
+        CallableSymbol candidate = candidates.get(0);
+        for (int i = 1; i < candidates.size(); i++) {
+            CallableSymbol other = candidates.get(i);
+            ClassSymbol candidateOwner = candidate.getDeclaringClass();
+            ClassSymbol otherOwner = other.getDeclaringClass();
+            if (candidateOwner != null && otherOwner != null
+                    && table.isSubtype(otherOwner, candidateOwner)) {
+                candidate = other;
                 continue;
-            if (!table.isSubtype(candidateType, otherType))
-                return false;
-            strict = true;
+            }
+            if (candidateOwner != null && otherOwner != null
+                    && table.isSubtype(candidateOwner, otherOwner))
+                continue;
+
+            reportAmbiguousMember(
+                    candidate.getName(), callableDescription(candidate),
+                    callableDescription(other), callSite);
+            break;
         }
-        if (strict)
-            return true;
 
-        ClassSymbol candidateOwner = candidateCallable.getDeclaringClass();
-        ClassSymbol otherOwner = otherCallable.getDeclaringClass();
-        return candidateOwner != null && otherOwner != null
-                && candidateOwner != otherOwner
-                && table.isSubtype(candidateOwner, otherOwner);
-    }
+        List<Symbol> substitutions = callSubstitutions(
+                candidate, explicitTypeArguments, argumentTypes, callSite,
+                inheritedSubstitutions, false);
+        if (substitutions == null)
+            return null;
 
-    private String callableDescription(
-            CallableSymbol callable, SymbolResult result) {
-        ClassSymbol owner = callable.getDeclaringClass();
-        String ownerName = owner != null ? owner.getName() : "<global>";
-        List<Symbol> parameterTypes =
-                instantiatedParameterTypes(callable, result.getSubstitutions());
-        String signature = String.join(", ",
-                parameterTypes.stream().map(this::typeName).toList());
-        return ownerName + "(" + signature + ")";
-    }
+        List<Symbol> parameterTypes = instantiatedParameterTypes(candidate, substitutions);
+        if (!matchesArguments(argumentTypes, parameterTypes, true))
+            return null;
 
-    private boolean sameParameterTypes(List<Symbol> left, List<Symbol> right) {
-        if (left.size() != right.size())
-            return false;
-        for (int i = 0; i < left.size(); i++) {
-            if (!table.isSametype(left.get(i), right.get(i)))
-                return false;
-        }
-        return true;
+        Symbol returnType = substituteType(candidate.getType(), substitutions);
+        if (candidate.isClass() && returnType == null)
+            returnType = new ParameterizedSymbol(candidate.asClass(),
+                    classTypeArguments(candidate.asClass(), substitutions));
+        return SymbolResult.of(
+                candidate, returnType, substitutions,
+                table.isNullable(candidate) && table.isNullable(returnType));
     }
 
     private SymbolResult unresolvedCallableCall(
@@ -1075,32 +1353,33 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             List<Typed> explicitTypeArguments,
             List<Symbol> argumentTypes,
             Positioned callSite,
-            Map<String, Symbol> inheritedSubstitutions) {
-        Map<String, Symbol> substitutions = callSubstitutions(
+            List<Symbol> inheritedSubstitutions) {
+        List<Symbol> substitutions = callSubstitutions(
                 callable, explicitTypeArguments, argumentTypes, callSite,
                 inheritedSubstitutions, true);
         if (substitutions == null)
-            substitutions = new java.util.LinkedHashMap<>(inheritedSubstitutions);
+            substitutions = table.copySubstitutions(inheritedSubstitutions);
         Symbol returnType = substituteType(callable.getType(), substitutions);
         if (callable.isClass() && returnType == null)
             returnType = new ParameterizedSymbol(callable.asClass(),
                     classTypeArguments(callable.asClass(), substitutions));
         return SymbolResult.of(
                 callable, returnType, substitutions,
-                callable.isNullable() && table.isNullable(returnType));
+                table.isNullable(callable) && table.isNullable(returnType));
     }
 
-    private Map<String, Symbol> callSubstitutions(
+    private List<Symbol> callSubstitutions(
             CallableSymbol callable,
             List<Typed> explicitTypeArguments,
             List<Symbol> argumentTypes,
             Positioned callSite,
-            Map<String, Symbol> inheritedSubstitutions,
+            List<Symbol> inheritedSubstitutions,
             boolean reportErrors) {
-        Map<String, Symbol> substitutions =
-                new java.util.LinkedHashMap<>(inheritedSubstitutions);
-        Map<String, TypeParameterSymbol> typeParameters = callable.getTypeParameters();
-        typeParameters.keySet().forEach(substitutions::remove);
+        List<Symbol> substitutions = table.copySubstitutions(inheritedSubstitutions);
+        List<TypeParameterSymbol> typeParameters = callable.getTypeParameters();
+        for (TypeParameterSymbol parameter : typeParameters)
+            table.removeSubstitution(substitutions, parameter.getName());
+
         if (explicitTypeArguments != null) {
             if (explicitTypeArguments.size() != typeParameters.size()) {
                 if (reportErrors) {
@@ -1112,11 +1391,8 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 }
             }
 
-            int index = 0;
-            for (String name : typeParameters.keySet()) {
-                if (index >= explicitTypeArguments.size())
-                    break;
-                Typed typeArgument = explicitTypeArguments.get(index++);
+            for (int i = 0; i < Math.min(explicitTypeArguments.size(), typeParameters.size()); i++) {
+                Typed typeArgument = explicitTypeArguments.get(i);
                 Symbol type = typeArgument != null
                         ? table.resolve(typeArgument, typeSubstitutions(), unresolved -> {
                             if (reportErrors) {
@@ -1127,33 +1403,36 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                         : null;
                 if (type == null)
                     return null;
-                substitutions.put(name, type);
+                table.putSubstitution(substitutions, typeParameters.get(i), type);
             }
         } else if (!typeParameters.isEmpty()) {
-            Set<String> names = typeParameters.keySet();
-            List<ParameterSymbol> parameters =
-                    new ArrayList<>(callable.getParameters().values());
+            Set<String> genericNames = new java.util.LinkedHashSet<>();
+            for (TypeParameterSymbol parameter : typeParameters)
+                genericNames.add(parameter.getName());
+
+            List<ParameterSymbol> parameters = callable.getParameters();
             boolean inferenceValid = true;
             for (int i = 0; i < Math.min(parameters.size(), argumentTypes.size()); i++) {
-                inferenceValid &= inferTypeArguments(parameters.get(i).getType(),
-                        argumentTypes.get(i), names, substitutions);
+                inferenceValid &= inferTypeArguments(
+                        parameters.get(i).getType(), argumentTypes.get(i),
+                        genericNames, substitutions);
             }
             if (!inferenceValid)
                 return null;
-            for (String name : names) {
-                if (!substitutions.containsKey(name)) {
+
+            for (TypeParameterSymbol parameter : typeParameters) {
+                if (table.getSubstitution(substitutions, parameter.getName()) == null) {
                     if (reportErrors) {
                         error(callable.node, CANNOT_INFER_TYPE_ARGUMENT.format(
-                                name, callable.getName()));
+                                parameter.getName(), callable.getName()));
                     }
                     return null;
                 }
             }
         }
 
-        boolean validBounds = satisfiesBounds(callable, substitutions, reportErrors,
-                explicitTypeArguments, callSite);
-        if (!validBounds && !reportErrors)
+        if (!satisfiesBounds(callable, substitutions, reportErrors,
+                explicitTypeArguments, callSite) && !reportErrors)
             return null;
         return substitutions;
     }
@@ -1162,27 +1441,39 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             Symbol parameterType,
             Symbol argumentType,
             Set<String> genericNames,
-            Map<String, Symbol> substitutions) {
+            List<Symbol> substitutions) {
         if (parameterType == null || argumentType == null)
             return false;
+
         if (parameterType.isTypeParameter()
                 && genericNames.contains(parameterType.getName())) {
-            Symbol previous = substitutions.putIfAbsent(
-                    parameterType.getName(), argumentType);
-            return previous == null || table.isSametype(previous, argumentType);
-        }
-        if (parameterType.isParameterized() && argumentType.isParameterized()) {
-            ParameterizedSymbol parameterized = parameterType.asParameterized();
-            ParameterizedSymbol actual = argumentType.asParameterized();
-            if (parameterized.getBase() != actual.getBase())
+            Symbol previous = table.getSubstitution(substitutions, parameterType.getName());
+            if (previous == null) {
+                table.putSubstitution(substitutions, parameterType, argumentType);
                 return true;
-            Map<String, Symbol> parameterArguments = parameterized.getTypeArguments();
-            Map<String, Symbol> actualArguments = actual.getTypeArguments();
-            if (!parameterArguments.keySet().equals(actualArguments.keySet()))
+            }
+            if (table.isVoid(argumentType))
+                return true;
+            if (table.isVoid(previous)) {
+                table.removeSubstitution(substitutions, parameterType.getName());
+                table.putSubstitution(substitutions, parameterType, argumentType);
+                return true;
+            }
+            return table.isSametype(previous, argumentType);
+        }
+
+        if (parameterType.isParameterized() && argumentType.isParameterized()) {
+            ParameterizedSymbol expected = parameterType.asParameterized();
+            ParameterizedSymbol actual = argumentType.asParameterized();
+            if (expected.getBase() != actual.getBase())
+                return true;
+            List<Symbol> expectedArguments = expected.getTypeArguments();
+            List<Symbol> actualArguments = actual.getTypeArguments();
+            if (expectedArguments.size() != actualArguments.size())
                 return false;
-            for (String name : parameterArguments.keySet()) {
-                if (!inferTypeArguments(parameterArguments.get(name),
-                        actualArguments.get(name), genericNames, substitutions))
+            for (int i = 0; i < expectedArguments.size(); i++) {
+                if (!inferTypeArguments(expectedArguments.get(i), actualArguments.get(i),
+                        genericNames, substitutions))
                     return false;
             }
         }
@@ -1191,14 +1482,14 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
 
     private boolean satisfiesBounds(
             CallableSymbol callable,
-            Map<String, Symbol> substitutions,
+            List<Symbol> substitutions,
             boolean reportErrors,
             List<Typed> explicitTypeArguments,
             Positioned callSite) {
         int index = 0;
-        for (TypeParameterSymbol parameter : callable.getTypeParameters().values()) {
-            Symbol argument = substitutions.get(parameter.getName());
-            for (Symbol bound : parameter.getBounds().values()) {
+        for (TypeParameterSymbol parameter : callable.getTypeParameters()) {
+            Symbol argument = table.getSubstitution(substitutions, parameter.getName());
+            for (Symbol bound : parameter.getBounds()) {
                 Symbol resolvedBound = substituteType(bound, substitutions);
                 if (argument != null && resolvedBound != null
                         && !table.isAssignable(argument, resolvedBound)) {
@@ -1220,9 +1511,9 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
     }
 
     private List<Symbol> instantiatedParameterTypes(
-            CallableSymbol callable, Map<String, Symbol> substitutions) {
+            CallableSymbol callable, List<Symbol> substitutions) {
         List<Symbol> types = new ArrayList<>();
-        for (ParameterSymbol parameter : callable.getParameters().values())
+        for (ParameterSymbol parameter : callable.getParameters())
             types.add(substituteType(parameter.getType(), substitutions));
         return types;
     }
@@ -1246,13 +1537,13 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         return true;
     }
 
-    private Map<String, Symbol> classTypeArguments(
-            ClassSymbol symbol, Map<String, Symbol> substitutions) {
-        Map<String, Symbol> arguments = new java.util.LinkedHashMap<>();
-        for (String name : symbol.getTypeParameters().keySet()) {
-            Symbol argument = substitutions.get(name);
-            if (argument != null)
-                arguments.put(name, argument);
+    private List<Symbol> classTypeArguments(
+            ClassSymbol symbol, List<Symbol> substitutions) {
+        List<Symbol> arguments = new ArrayList<>();
+        for (TypeParameterSymbol parameter : symbol.getTypeParameters()) {
+            String name = parameter.getName();
+            Symbol argument = table.getSubstitution(substitutions, name);
+            arguments.add(argument != null ? argument : parameter);
         }
         return arguments;
     }
@@ -1309,9 +1600,9 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         return null;
     }
 
-    private Map<String, Symbol> memberTypeSubstitutions(
+    private List<Symbol> memberTypeSubstitutions(
             Symbol receiverType, MemberSymbol member) {
-        Map<String, Symbol> substitutions = new java.util.LinkedHashMap<>();
+        List<Symbol> substitutions = new ArrayList<>();
         ClassSymbol declaringClass = member.getDeclaringClass();
         if (declaringClass != null) {
             collectMemberTypeSubstitutions(
@@ -1323,12 +1614,12 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
     private boolean collectMemberTypeSubstitutions(
             Symbol receiverType,
             ClassSymbol declaringClass,
-            Map<String, Symbol> substitutions,
+            List<Symbol> substitutions,
             Set<ClassSymbol> visited) {
         if (receiverType == null)
             return false;
         if (receiverType.isTypeParameter()) {
-            for (Symbol bound : receiverType.asTypeParameter().getBounds().values()) {
+            for (Symbol bound : receiverType.asTypeParameter().getBounds()) {
                 if (collectMemberTypeSubstitutions(bound, declaringClass, substitutions, visited))
                     return true;
             }
@@ -1339,20 +1630,22 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         if (base == null || !visited.add(base))
             return false;
 
-        Map<String, Symbol> currentSubstitutions = new java.util.LinkedHashMap<>();
+        List<Symbol> currentSubstitutions = new ArrayList<>();
         if (receiverType.isParameterized()) {
-            currentSubstitutions.putAll(receiverType.asParameterized().getTypeArguments());
+            table.putTypeArguments(
+                    currentSubstitutions, base.getTypeParameters(),
+                    receiverType.asParameterized().getTypeArguments());
         } else if (base == currentClass) {
-            currentSubstitutions.putAll(base.getTypeParameters());
+            table.putTypeParameters(currentSubstitutions, base.getTypeParameters());
         }
 
         if (base == declaringClass) {
-            substitutions.putAll(currentSubstitutions);
+            table.putSubstitutions(substitutions, currentSubstitutions);
             visited.remove(base);
             return true;
         }
 
-        for (SuperSymbol parent : base.getSupers().values()) {
+        for (SuperSymbol parent : base.getSupers()) {
             Symbol parentType = substituteType(parent.getType(), currentSubstitutions);
             if (collectMemberTypeSubstitutions(
                     parentType, declaringClass, substitutions, visited)) {
@@ -1471,13 +1764,13 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             List<Expr> args,
             List<Symbol> argumentTypes,
             CallableSymbol callable,
-            Map<String, Symbol> substitutions,
+            List<Symbol> substitutions,
             Positioned callSite) {
         if (args == null)
             args = List.of();
 
         List<ParameterSymbol> parameters =
-                new ArrayList<>(callable.getParameters().values());
+                callable.getParameters();
         for (int i = 0; i < args.size(); i++) {
             Symbol argType = i < argumentTypes.size() ? argumentTypes.get(i) : null;
             if (argType == null)
@@ -1493,7 +1786,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             Symbol parameterType = substituteType(parameter.getType(), substitutions);
             if (parameterType != null && !table.isAssignable(argType, parameterType)) {
                 error(arg, ARGUMENT_TYPE_MISMATCH.format(
-                        typeName(argType), typeName(parameterType), parameter.getName()));
+                        typeName(argType), parameter.getName(), typeName(parameterType)));
             }
         }
 
@@ -1545,7 +1838,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 && "=".equals(expr.operator.lexeme)
                 && rightResult != null
                 && leftResult.getRaw() instanceof FieldSymbol target
-                && target.isNonnull()
+                && table.isNonnull(target)
                 && rightResult.isNullable()) {
             error(expr.operands.get(1), NULLABLE_VALUE_FOR_NONNULL.format(target.getName()));
         }
@@ -1570,10 +1863,12 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 : List.of();
         List<OperatorSymbol> memberCandidates = table.findOperator(
                 leftType, expr.kind, expr.operator);
-        Map<String, Symbol> memberSubstitutions =
-                new java.util.LinkedHashMap<>(leftResult.getSubstitutions());
+        List<Symbol> memberSubstitutions =
+                table.copySubstitutions(leftResult.getSubstitutions());
         if (leftType.isParameterized())
-            memberSubstitutions.putAll(leftType.asParameterized().getTypeArguments());
+            table.putTypeArguments(
+                    memberSubstitutions, leftType.asParameterized().getBase().getTypeParameters(),
+                    leftType.asParameterized().getTypeArguments());
         SymbolResult memberOperator = resolveCallableCall(
                 memberCandidates, expr.typeArguments, memberArguments, expr, memberSubstitutions);
         if (memberOperator != null) {
@@ -1588,7 +1883,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 : List.of(leftType);
         List<OperatorSymbol> globalCandidates = table.findOperator(expr.kind, expr.operator);
         SymbolResult globalOperator = resolveCallableCall(
-                globalCandidates, expr.typeArguments, globalArguments, expr, Map.of());
+                globalCandidates, expr.typeArguments, globalArguments, expr, List.of());
         if (globalOperator != null)
             return globalOperator;
 
@@ -1600,7 +1895,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             if (!globalCandidates.isEmpty())
                 return unresolvedCallableCall(
                         globalCandidates.get(0), expr.typeArguments, globalArguments,
-                        expr, Map.of());
+                        expr, List.of());
         }
         return null;
     }

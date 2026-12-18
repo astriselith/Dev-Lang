@@ -1,9 +1,4 @@
-class OutStream() {
-    operator infix <<(s: Stringfiable): OutStream;
-    operator postfix >>(): Void;
-};
-
-method main() {
-    let out: OutStream -> OutStream();
-    out << 20 << 10 << 0 >>;
+method main(): Void {
+    output << "Value: " << 42 << ", float: " << 3.5 << ", bool: " << true  << "\n" >;
+    return;
 };

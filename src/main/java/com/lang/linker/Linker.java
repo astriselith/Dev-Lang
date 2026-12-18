@@ -2,9 +2,7 @@ package com.lang.linker;
 
 import static com.lang.linker.LinkingErrorCode.*;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import com.lang.ast.*;
 import com.lang.symbol.*;
@@ -22,11 +20,6 @@ public class Linker implements DeclVisitor<Void> {
     public Linker(SymbolTable table, CompilationUnit unit) {
         this.table = table;
         this.unit = unit;
-    }
-
-    public static void linkAll(SymbolTable table, List<CompilationUnit> units) {
-        for (CompilationUnit unit : units)
-            new Linker(table, unit).link();
     }
 
     public void link() {
@@ -197,14 +190,12 @@ public class Linker implements DeclVisitor<Void> {
         symbol.addSuper(implicitSuper);
     }
 
-    private Map<String, Symbol> substitutions() {
-        Map<String, Symbol> substitutions = new LinkedHashMap<>();
+    private List<Symbol> substitutions() {
+        List<Symbol> substitutions = new java.util.ArrayList<>();
         if (currentClass != null)
-            substitutions.putAll(currentClass.getTypeParameters());
+            table.putTypeParameters(substitutions, currentClass.getTypeParameters());
         if (currentCallable != null)
-            substitutions.putAll(currentCallable.getTypeParameters());
-        if (currentClass != null)
-            substitutions.put("Self", currentClass);
+            table.putTypeParameters(substitutions, currentCallable.getTypeParameters());
         return substitutions;
     }
 

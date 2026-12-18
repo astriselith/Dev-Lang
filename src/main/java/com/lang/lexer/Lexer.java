@@ -222,7 +222,7 @@ public class Lexer extends TokenStream {
         while (!source.isAtEnd()) {
             int cp = source.peek();
 
-            if (Codepoint.isDigit(cp) || cp == '_' || cp == '.' || cp == 'e' || cp == 'E') {
+            if (Codepoint.isDigit(cp) || cp == '_' || cp == '.') {
                 builder.appendCodePoint(cp);
                 update();
             } else {
@@ -235,7 +235,7 @@ public class Lexer extends TokenStream {
 
         if (clean.matches("^[0-9]+$")) { return Token.of(INT, text, position()); }
 
-        if (clean.matches("^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$")) { return Token.of(FLOAT, text, position()); }
+        if (clean.matches("^[0-9]+\\.[0-9]+$")) { return Token.of(FLOAT, text, position()); }
 
         unit.addDiagnostic(TAG, Diagnostic.error(position(),
                 INVALID_NUMBER.format(text)));

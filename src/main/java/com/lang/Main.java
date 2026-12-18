@@ -16,6 +16,7 @@ import java.util.Map;
 import com.lang.analyzer.Analyzer;
 import com.lang.lexer.Lexer;
 import com.lang.linker.Linker;
+import com.lang.interpreter.Interpreter;
 import com.lang.parser.Parser;
 import com.lang.register.Register;
 import com.lang.source.Source;
@@ -45,16 +46,19 @@ public class Main {
             try {
                 System.out.print("> ");
                 String line = reader.readLine();
-                if (line == null) break;
+                if (line == null)
+                    break;
 
                 line = line.trim();
-                if (line.isEmpty()) continue;
+                if (line.isEmpty())
+                    continue;
 
                 String[] tokens = line.split("\\s+");
                 String command = tokens[0];
                 String[] arguments = Arrays.copyOfRange(tokens, 1, tokens.length);
 
-                if (!dispatch(command, arguments)) break;
+                if (!dispatch(command, arguments))
+                    break;
             } catch (Exception e) {
                 System.err.println("Erro: " + e.getMessage());
                 e.printStackTrace();
@@ -63,7 +67,8 @@ public class Main {
     }
 
     private static boolean dispatch(String command, String[] arguments) {
-        if (command.equals("exit")) return false;
+        if (command.equals("exit"))
+            return false;
 
         if (command.equals("help")) {
             printHelp();
@@ -72,6 +77,11 @@ public class Main {
 
         if (command.equals("file")) {
             handleFileCommand(arguments);
+            return true;
+        }
+
+        if (command.equals("run")) {
+            handleRunCommand(arguments);
             return true;
         }
 
@@ -84,6 +94,9 @@ public class Main {
         System.out.println("  file <arquivo1.lang> [<arquivo2.lang> ...] [--stub <arquivo.lang>]");
         System.out.println("      Analisa arquivos e mostra diagnósticos");
         System.out.println("      --stub <arquivo.lang> declarações externas disponíveis durante a análise");
+        System.out.println();
+        System.out.println("  run <arquivo1.lang> [<arquivo2.lang> ...] [--stub <arquivo.lang>] [--entry <nome>]");
+        System.out.println("      Analisa e executa o entry point (main por padrão)");
         System.out.println();
         System.out.println("  help  - Mostra esta ajuda");
         System.out.println("  exit  - Sai do programa");
@@ -137,22 +150,128 @@ public class Main {
         processFiles(units, stub);
     }
 
+    private static void handleRunCommand(String[] arguments) {
+        if (arguments.length == 0) {
+            System.err.println("Especifique pelo menos um arquivo");
+            return;
+        }
+
+        CompilationUnit stub = null;
+        List<CompilationUnit> units = new ArrayList<>();
+        String entryPoint = "main";
+
+        for (int i = 0; i < arguments.length; i++) {
+            String argument = arguments[i];
+            if (argument.equals("--stub")) {
+                if (++i >= arguments.length) {
+                    System.err.println("--stub requer um arquivo");
+                    return;
+                }
+                if (stub != null) {
+                    System.err.println("--stub especificado mais de uma vez");
+                    return;
+                }
+                Path path = Paths.get(arguments[i]);
+                if (!Files.exists(path)) {
+                    System.err.println("Arquivo de símbolos não encontrado: " + path);
+                    return;
+                }
+                stub = new CompilationUnit(path.toString());
+            } else if (argument.equals("--entry")) {
+                if (++i >= arguments.length) {
+                    System.err.println("--entry requer um nome");
+                    return;
+                }
+                entryPoint = arguments[i];
+            } else {
+                Path path = Paths.get(argument);
+                if (!Files.exists(path)) {
+                    System.err.println("Arquivo não encontrado: " + path);
+                    return;
+                }
+                units.add(new CompilationUnit(path.toString()));
+            }
+        }
+
+        if (units.isEmpty()) {
+            System.err.println("Nenhum arquivo válido para executar");
+            return;
+        }
+
+        boolean validStub = stub == null || parse(stub);
+        List<CompilationUnit> validUnits = new ArrayList<>();
+        for (CompilationUnit unit : units) {
+            if (parse(unit))
+                validUnits.add(unit);
+        }
+        if (!validStub || validUnits.size() != units.size()) {
+            processFiles(units, stub);
+            return;
+        }
+
+        SymbolTable table = new SymbolTable();
+        List<CompilationUnit> all = new ArrayList<>();
+        if (stub != null)
+            all.add(stub);
+        all.addAll(validUnits);
+
+        for (CompilationUnit unit : all)
+            new Register(table, unit).register();
+        for (CompilationUnit unit : all)
+            new Linker(table, unit).link();
+        for (CompilationUnit unit : validUnits)
+            new Analyzer(table, unit).analyze();
+
+        Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
+        for (CompilationUnit unit : units)
+            grouped.computeIfAbsent(unit.getFilePath(), k -> new ArrayList<>())
+                    .addAll(flatten(unit.getDiagnostics()));
+        if (stub != null)
+            grouped.computeIfAbsent(stub.getFilePath(), k -> new ArrayList<>())
+                    .addAll(flatten(stub.getDiagnostics()));
+
+        String stubPath = stub != null ? stub.getFilePath() : null;
+        boolean hasErrors = false;
+        for (Map.Entry<String, List<Diagnostic>> e : grouped.entrySet()) {
+            int minSeverity = e.getKey().equals(stubPath) ? Diagnostic.ERROR : Diagnostic.HINT;
+            printReport(e.getKey(), e.getValue(), minSeverity);
+            hasErrors |= e.getValue().stream().anyMatch(Diagnostic::isError);
+        }
+        if (hasErrors) {
+            System.err.println("Execução cancelada: existem erros de compilação.");
+            return;
+        }
+
+        try {
+            Object result = new Interpreter(validUnits).execute(entryPoint);
+            if (result != null)
+                System.out.println("Result: " + result);
+        } catch (RuntimeException e) {
+            System.err.println("Erro em runtime: " + e.getMessage());
+        }
+    }
+
     private static void processFiles(List<CompilationUnit> units, CompilationUnit stub) {
         boolean validStub = stub != null && parse(stub);
         List<CompilationUnit> validUnits = new ArrayList<>();
         for (CompilationUnit unit : units) {
-            if (parse(unit)) validUnits.add(unit);
+            if (parse(unit))
+                validUnits.add(unit);
         }
 
         SymbolTable table = new SymbolTable();
 
         List<CompilationUnit> all = new ArrayList<>();
-        if (validStub) all.add(stub);
+        if (validStub)
+            all.add(stub);
         all.addAll(validUnits);
 
-        for (CompilationUnit unit : all) new Register(table, unit).register();
-        Linker.linkAll(table, all);
-        for (CompilationUnit unit : validUnits) new Analyzer(table, unit).analyze();
+        for (CompilationUnit unit : all)
+            new Register(table, unit).register();
+        for (CompilationUnit unit : all)
+            new Linker(table, unit).link();
+        for (CompilationUnit unit : validUnits)
+            new Analyzer(table, unit).analyze();
 
         Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
         for (CompilationUnit unit : units)
@@ -173,9 +292,11 @@ public class Main {
 
     private static List<Diagnostic> flatten(Map<String, List<Diagnostic>> map) {
         List<Diagnostic> out = new ArrayList<>();
-        if (map == null) return out;
+        if (map == null)
+            return out;
         for (List<Diagnostic> list : map.values()) {
-            if (list != null) out.addAll(list);
+            if (list != null)
+                out.addAll(list);
         }
         return out;
     }
@@ -201,7 +322,8 @@ public class Main {
         int maxLine = 0;
 
         for (Diagnostic d : diagnostics) {
-            if (d.getSeverity() > minSeverity) continue;
+            if (d.getSeverity() > minSeverity)
+                continue;
             shown.add(d);
             Position p = d.getPosition();
             if (p != null && p != Position.UNKNOWN && p.getFirstLineCount() >= 0) {
@@ -209,7 +331,8 @@ public class Main {
                 maxLine = Math.max(maxLine, p.getLastLineCount());
             }
         }
-        if (shown.isEmpty()) return;
+        if (shown.isEmpty())
+            return;
 
         int readFrom = Math.max(1, minLine - CONTEXT_LINES);
         int readTo = maxLine + CONTEXT_LINES;
@@ -240,7 +363,8 @@ public class Main {
 
         for (int ln = ctxFrom; ln <= ctxTo; ln++) {
             String src = lines[ln - readFrom];
-            if (src == null) continue;
+            if (src == null)
+                continue;
             System.out.println(src);
 
             int col = -1, len = 0;
@@ -257,14 +381,17 @@ public class Main {
                 len = Math.max(1, src.length());
             }
 
-            if (col >= 0) printCaret(col, len);
+            if (col >= 0)
+                printCaret(col, len);
         }
     }
 
     private static void printCaret(int col1Based, int len) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 1; i < col1Based; i++) sb.append(' ');
-        for (int i = 0; i < Math.max(1, len); i++) sb.append('^');
+        for (int i = 1; i < col1Based; i++)
+            sb.append(' ');
+        for (int i = 0; i < Math.max(1, len); i++)
+            sb.append('^');
         System.out.println(sb);
     }
 
@@ -276,8 +403,10 @@ public class Main {
             int n = 0;
             while ((line = br.readLine()) != null) {
                 n++;
-                if (n < fromLine) continue;
-                if (n > toLine) break;
+                if (n < fromLine)
+                    continue;
+                if (n > toLine)
+                    break;
                 out[n - fromLine] = line;
             }
         } catch (IOException e) {

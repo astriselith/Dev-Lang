@@ -1,0 +1,6 @@
+method main(): Int {
+    let base: Int -> 20;
+    let multiplier: Int -> 2;
+    let result: Int -> base * multiplier + 2;
+    return result;
+};

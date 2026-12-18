@@ -86,9 +86,10 @@ C symbol must be provided by a linked library. A top-level method declaration
 without a body is emitted as an external C prototype and likewise requires a
 linked implementation.
 
-Class methods can be overloaded when their parameter types differ. Calls are
-resolved against the argument types, and duplicate method signatures are
-reported during analysis after parameter types have been resolved.
+Method names are unique within a scope, regardless of parameter types. This
+applies to top-level methods and methods declared by the same class. Calls
+resolve by name first, then validate their arguments against that declaration.
+Use distinct names when different parameter contracts are needed.
 
 Members declared `private` can only be accessed from within the class that
 declares them; this also applies to other instances of that class, but not to
@@ -138,10 +139,28 @@ symbols must be provided by a linked library.
 Global operators are declared at top level and receive every operand
 explicitly. Class operators use the left operand as their implicit `this`:
 prefix and postfix declarations therefore have no explicit parameters, while
-infix declarations have only the right operand as a parameter. Class operators
-and their supertypes are considered before applicable global operators. For a
-null value with a known static type, lookup first uses that static type; this
-lets a typed null use an applicable class operator before a global one.
+infix declarations have only the right operand as a parameter.
+
+A scope can declare only one operator for each fixity and symbol (for example,
+one infix `+`). Parameter types do not create separate operator variants.
+Global operators follow the same rule within the global scope. Class operators
+and their supertypes are considered before global operators. For a null value
+with a known static type, lookup first uses that static type; this lets a typed
+null use a class operator before a global one.
+
+### Output stream
+
+The interpreter provides the global `output` value, an `OutputStream`
+instance similar to C++ `std::cout`. Its `<<` infix operator accepts any
+`Stringfiable` value and returns the same stream, allowing chained output.
+The postfix `>` operator flushes the stream:
+
+```text
+output << 20 << " items: " << 10 >;
+```
+
+The `OutputStream` type and global `output` declaration are exposed through
+`tests/stub.lang`; the interpreter supplies their runtime behavior.
 
 ## Statements and expressions
 
@@ -222,19 +241,33 @@ named class, even when it overrides declarations at multiple superclass
 levels.
 
 `tests/generics_invalid.lang` checks wrong type-argument counts and bounds,
-including multiple supertypes with inherited method/field access. It should
-filter overloads to applicable signatures before diagnosing ambiguity. It
-covers same-signature members declared by direct superclasses at the same
-inheritance level, multiple applicable overloads, and a child override that
-resolves an inherited method ambiguity.
-It also verifies that class-qualified field and method access does not find
-members declared only in superclasses, and checks private-member diagnostics.
-Wrong method arity reports available signatures as “Did you mean ...?”
-The valid fixture checks that inherited generic member types are preserved
-through instance access across a multi-level superclass chain.
+including multiple supertypes with inherited method/field access. Members with
+the same name inherited from unrelated supertypes are ambiguous even when
+their parameter types differ; argument types never select between them. A
+declaration in the child class resolves that inherited name. The fixture also
+checks class-qualified lookup and private-member diagnostics. Wrong argument
+counts and incompatible argument types are diagnosed against the single
+declaration selected by name. The valid fixture checks that inherited generic
+member types are preserved through instance access across a multi-level
+superclass chain.
 
 ```sh
 java -jar target/dev-lang.jar file tests/generics_invalid.lang --stub tests/stub.lang
+```
+
+Override fixtures check parameter-signature preservation, return-type
+compatibility, visibility reduction, and effective return-nullability
+contracts for methods and operators. Run them with
+`java -jar target/dev-lang.jar file tests/overrides.lang --stub tests/stub.lang`
+and
+`java -jar target/dev-lang.jar file tests/overrides_invalid.lang --stub tests/stub.lang`.
+
+`tests/no_overloads_invalid.lang` intentionally repeats method names and
+operator fixity/symbol pairs with different parameter types. All repetitions
+must be rejected as duplicate declarations:
+
+```sh
+java -jar target/dev-lang.jar file tests/no_overloads_invalid.lang --stub tests/stub.lang
 ```
 
 The global-member analysis fixture can be checked with:
@@ -245,3 +278,13 @@ java -jar target/dev-lang.jar file tests/globals.lang --stub tests/stub.lang
 
 `tests/globals_duplicates.lang` intentionally declares duplicate global
 members and should report duplicate-field and duplicate-method diagnostics.
+
+
+### Interpreter operator registry
+
+The AST interpreter dispatches operators through OperatorRegistry, keyed by
+runtime type, fixity, and lexeme. Native integrations can register or replace
+an implementation through interpreter.getOperators().add(type, fixity,
+operator, handler). Operators with bodies declared in the source AST are
+registered automatically before execution; there is no operator switch in
+the interpreter itself.

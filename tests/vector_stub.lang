@@ -1,0 +1,73 @@
+class Any() {
+    operator infix =::<T>(value: T): T;
+};
+
+class Void();
+
+nonnull class Bool() : Stringfiable() {
+    operator prefix !(): Bool;
+    operator infix &&(right: Bool): Bool;
+    operator infix ||(right: Bool): Bool;
+    operator infix ==(right: Bool): Bool;
+    operator infix !=(right: Bool): Bool;
+
+    nonnull method stringfy(): String;
+};
+
+nonnull class Int() : Stringfiable() {
+    operator infix +(right: Int): Int;
+    operator infix -(right: Int): Int;
+    operator infix *(right: Int): Int;
+    operator infix /(right: Int): Int;
+    operator infix %(right: Int): Int;
+    operator infix !(right: Int): Int;
+    operator postfix !(): Int;
+    operator prefix -(): Int;
+    operator prefix +(): Int;
+
+    operator infix ==(right: Int): Bool;
+    operator infix !=(right: Int): Bool;
+    operator infix <(right: Int): Bool;
+    operator infix >(right: Int): Bool;
+    operator infix <=(right: Int): Bool;
+    operator infix >=(right: Int): Bool;
+
+    method toFloat(): Float;
+    nonnull method stringfy(): String;
+};
+
+nonnull class Float() : Stringfiable() {
+    operator infix +(right: Float): Float;
+    operator infix -(right: Float): Float;
+    operator infix *(right: Float): Float;
+    operator infix /(right: Float): Float;
+    operator infix %(right: Float): Float;
+    operator prefix -(): Float;
+    operator prefix +(): Float;
+
+    operator infix ==(right: Float): Bool;
+    operator infix !=(right: Float): Bool;
+    operator infix <(right: Float): Bool;
+    operator infix >(right: Float): Bool;
+    operator infix <=(right: Float): Bool;
+    operator infix >=(right: Float): Bool;
+
+    method toInt(): Int;
+    nonnull method stringfy(): String;
+};
+
+class String() : Stringfiable() {
+    nonnull operator infix +(right: Stringfiable): String;
+    operator infix ==(right: String): Bool;
+    operator infix !=(right: String): Bool;
+
+    nonnull method stringfy(): String;
+};
+
+class Stringfiable() {
+    nonnull method stringfy(): String;
+};
+
+method println(value: Stringfiable): Void;
+method println(value: Int): Void;
+method println(value: Float): Void;

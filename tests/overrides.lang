@@ -1,0 +1,13 @@
+class OverrideBase() {
+    public nonnull method stable(): String;
+    private method internal(): String;
+    public method flexible(): String;
+    public nonnull operator prefix !( ): String;
+};
+
+class ValidOverrides() : OverrideBase() {
+    public nonnull method stable(): String;
+    public method internal(): String;
+    nonnull method flexible(): String;
+    public nonnull operator prefix !( ): String;
+};

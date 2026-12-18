@@ -113,6 +113,29 @@ class ShadowsSuperMembers() : FirstShadowSource() & SecondShadowSource() {
     };
 };
 
+class FirstShadowOperatorSource() {
+    operator infix +(right: Int): Int {
+        return right;
+    };
+};
+
+class SecondShadowOperatorSource() {
+    operator infix +(right: Int): Int {
+        return right;
+    };
+};
+
+class ShadowsSuperOperators() : FirstShadowOperatorSource() & SecondShadowOperatorSource() {
+    operator infix +(right: Int): Int {
+        return right;
+    };
+
+    method useShadowedOperator(): Int {
+        let value: ShadowsSuperOperators -> ShadowsSuperOperators();
+        return value + 1;
+    };
+};
+
 class RootShadowSource() {
     field depthValue: Int -> 1;
 
@@ -181,4 +204,41 @@ method genericAncestorField(): String {
 method genericAncestorMethod(): String {
     let value: GenericLeaf -> GenericLeaf();
     return value.getPayload();
+};
+
+
+nonnull class NonNullInheritanceBase();
+
+class InheritedNonNullChild() : NonNullInheritanceBase();
+
+nonnull method acceptInheritedNonNull(value: InheritedNonNullChild): NonNullInheritanceBase {
+    return value;
+};
+
+method useInheritedNonNull(): NonNullInheritanceBase {
+    let child: InheritedNonNullChild -> InheritedNonNullChild();
+    return acceptInheritedNonNull(child);
+};
+
+
+class NullableInheritanceMixin();
+
+class MultiInheritedNonNullChild() : NullableInheritanceMixin() & NonNullInheritanceBase();
+
+class DeepInheritedNonNullChild() : InheritedNonNullChild();
+
+nonnull class GenericNonNullInheritanceBase::<T>();
+
+class GenericNonNullInheritanceChild() : GenericNonNullInheritanceBase::<String>();
+
+nonnull method acceptDeepInheritedNonNull(value: DeepInheritedNonNullChild): NonNullInheritanceBase {
+    return value;
+};
+
+nonnull method acceptMultiInheritedNonNull(value: MultiInheritedNonNullChild): NonNullInheritanceBase {
+    return value;
+};
+
+nonnull method acceptGenericInheritedNonNull(value: GenericNonNullInheritanceChild): GenericNonNullInheritanceBase::<String> {
+    return value;
 };

@@ -1,0 +1,35 @@
+class MethodOverloads() {
+    method convert(value: Int): Int {
+        return value;
+    };
+
+    method convert(value: String): String {
+        return value;
+    };
+};
+
+class OperatorOverloads() {
+    operator infix +(value: Int): Int {
+        return value;
+    };
+
+    operator infix +(value: String): String {
+        return "text";
+    };
+};
+
+method globalConvert(value: Int): Int {
+    return value;
+};
+
+method globalConvert(value: String): String {
+    return value;
+};
+
+operator infix %(left: Int, right: Int): Int {
+    return left;
+};
+
+operator infix %(left: String, right: String): String {
+    return left;
+};

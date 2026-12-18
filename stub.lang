@@ -4,6 +4,13 @@ class Any() {
 
 class Void();
 
+nonnull class OutputStream() {
+    nonnull operator infix <<(value: Stringfiable): OutputStream;
+    operator postfix >(): Void;
+};
+
+field output: OutputStream;
+
 nonnull class Bool() : Stringfiable() {
     operator prefix !(): Bool;
     operator infix &&(right: Bool): Bool;
