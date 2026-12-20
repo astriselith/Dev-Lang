@@ -160,7 +160,7 @@ output << 20 << " items: " << 10 >;
 ```
 
 The `OutputStream` type and global `output` declaration are exposed through
-`tests/stub.lang`; the interpreter supplies their runtime behavior.
+`stub.lang`; the interpreter supplies their runtime behavior.
 
 ## Statements and expressions
 
@@ -204,7 +204,7 @@ declarations determine the meaning of operator symbols; `?` is a postfix
 operator when used after an expression, not a ternary conditional.
 
 `isNull(value)` is declared as an external function in the example
-[`tests/stub.lang`](tests/stub.lang) and implemented by the runtime. It tests
+[`stub.lang`](stub.lang) and implemented by the runtime. It tests
 whether a value is null, including a null runtime reference. A postfix `?`
 null check is not hard-coded: it must be provided by an applicable operator
 declaration.
@@ -221,7 +221,7 @@ and top-level methods available as external symbols during code generation,
 without emitting implementations for those declarations. For example:
 
 ```sh
-printf 'generate tests/test.lang --stub tests/stub.lang --out codegen/tests\nexit\n' \
+printf 'generate tests/test.lang --stub stub.lang --out codegen/tests\nexit\n' \
   | java -jar target/dev-lang.jar
 ```
 
@@ -231,14 +231,14 @@ semantically analyze source declarations against an external symbol stub.
 The generic analysis fixture can be checked with:
 
 ```sh
-java -jar target/dev-lang.jar file tests/generics.lang --stub tests/stub.lang
+java -jar target/dev-lang.jar file tests/generics.lang --stub stub.lang
 ```
 
-The fixture also checks that a class's own field and method hide same-named
-members inherited from multiple superclasses, through both `this.member` and
+The fixture also checks that a class's own method hides same-named
+methods inherited from multiple superclasses, through both `this.member` and
 unqualified access. Class-qualified accesses verify direct lookup on the
 named class, even when it overrides declarations at multiple superclass
-levels.
+levels. Field declarations cannot reuse names from any superclass; the analyzer reports `FIELD_SHADOWING`.
 
 `tests/generics_invalid.lang` checks wrong type-argument counts and bounds,
 including multiple supertypes with inherited method/field access. Members with
@@ -252,28 +252,28 @@ member types are preserved through instance access across a multi-level
 superclass chain.
 
 ```sh
-java -jar target/dev-lang.jar file tests/generics_invalid.lang --stub tests/stub.lang
+java -jar target/dev-lang.jar file tests/generics_invalid.lang --stub stub.lang
 ```
 
 Override fixtures check parameter-signature preservation, return-type
 compatibility, visibility reduction, and effective return-nullability
 contracts for methods and operators. Run them with
-`java -jar target/dev-lang.jar file tests/overrides.lang --stub tests/stub.lang`
+`java -jar target/dev-lang.jar file tests/overrides.lang --stub stub.lang`
 and
-`java -jar target/dev-lang.jar file tests/overrides_invalid.lang --stub tests/stub.lang`.
+`java -jar target/dev-lang.jar file tests/overrides_invalid.lang --stub stub.lang`.
 
 `tests/no_overloads_invalid.lang` intentionally repeats method names and
 operator fixity/symbol pairs with different parameter types. All repetitions
 must be rejected as duplicate declarations:
 
 ```sh
-java -jar target/dev-lang.jar file tests/no_overloads_invalid.lang --stub tests/stub.lang
+java -jar target/dev-lang.jar file tests/no_overloads_invalid.lang --stub stub.lang
 ```
 
 The global-member analysis fixture can be checked with:
 
 ```sh
-java -jar target/dev-lang.jar file tests/globals.lang --stub tests/stub.lang
+java -jar target/dev-lang.jar file tests/globals.lang --stub stub.lang
 ```
 
 `tests/globals_duplicates.lang` intentionally declares duplicate global

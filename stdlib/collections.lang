@@ -1,0 +1,65 @@
+class Collection::<T>() {
+ method size(): Int;
+ method isEmpty(): Bool;
+ method contains(value: T): Bool;
+ method clear(): Void;
+};
+
+class List::<T>() : Collection::<T>() {
+ method add(value: T): Bool;
+ method insert(index: Int,value: T): Bool;
+ method get(index: Int): T;
+ method set(index: Int,value: T): T;
+ method removeAt(index: Int): T;
+ method indexOf(value: T): Int;
+};
+
+class MapEntry::<K,V>(key: K,value: V) {
+ public field key: K -> key;
+ public field value: V -> value;
+};
+
+class Map::<K,V>() : Collection::<MapEntry::<K,V>>() {
+ method put(key: K,value: V): V;
+ method get(key: K): V;
+ method containsKey(key: K): Bool;
+ method remove(key: K): V;
+};
+
+class Set::<T>() : Collection::<T>() {
+ method add(value: T): Bool;
+ method remove(value: T): Bool;
+};
+
+
+class ArrayList::<T>() : List::<T>() {
+ method size(): Int;
+ method isEmpty(): Bool;
+ method add(value: T): Bool;
+ method insert(index: Int,value: T): Bool;
+ method get(index: Int): T;
+ method set(index: Int,value: T): T;
+ method removeAt(index: Int): T;
+ method indexOf(value: T): Int;
+ method contains(value: T): Bool;
+ method clear(): Void;
+};
+
+class HashMap::<K,V>() : Map::<K,V>() {
+ method size(): Int;
+ method isEmpty(): Bool;
+ method put(key: K,value: V): V;
+ method get(key: K): V;
+ method containsKey(key: K): Bool;
+ method remove(key: K): V;
+ method clear(): Void;
+};
+
+class HashSet::<T>() : Set::<T>() {
+ method size(): Int;
+ method isEmpty(): Bool;
+ method contains(value: T): Bool;
+ method clear(): Void;
+ method add(value: T): Bool;
+ method remove(value: T): Bool;
+};

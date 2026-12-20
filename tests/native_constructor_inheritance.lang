@@ -1,0 +1,11 @@
+class Base(baseValue: Int) {
+    field inherited: Int -> baseValue;
+};
+class Child(childValue: Int) : Base(childValue + 1) {
+    field own: Int -> childValue;
+    method total(): Int { return inherited + own; };
+};
+method constructorInheritanceSmoke(): Int {
+    let value -> Child(10);
+    return value.total();
+};

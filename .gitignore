@@ -122,10 +122,4 @@ temp/
 .DS_Store
 Thumbs.db
 
-
-private/
-!private/
-private/*
-!private/ui/
-!private/ui/**
-private/ui/build/
+codegenerator/

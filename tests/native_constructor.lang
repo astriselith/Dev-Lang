@@ -1,0 +1,9 @@
+class Pair(left: Int, right: Int) {
+    field first: Int -> left;
+    field second: Int -> right;
+    method sum(): Int { return first + second; };
+};
+method constructorSmoke(): Int {
+    let pair -> Pair(19, 23);
+    return pair.sum();
+};

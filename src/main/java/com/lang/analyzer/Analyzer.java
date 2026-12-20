@@ -54,6 +54,7 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             checkAmbiguousOperators(symbol);
             checkDuplicatedMethods(symbol);
             checkDuplicatedFields(symbol);
+            checkFieldShadowing(symbol);
             checkDuplicatedOperators(symbol);
         }
         checkGlobalMemberDuplicates();
@@ -418,12 +419,12 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 for (MethodSymbol inherited : inheritedByName) {
                     if (!checkedInherited.add(inherited) || !isOverridable(inherited))
                         continue;
-                    if (!matchesOverrideSignature(method, inherited)) {
+                    if (!matchesOverrideSignature(method, inherited, callableSubstitutions(symbol, inherited, new ArrayList<>(), new java.util.LinkedHashSet<>()))) {
                         error(method.node, INVALID_OVERRIDE_SIGNATURE.format(method.getName()));
                         continue;
                     }
-                    checkOverrideModifiers(method, inherited);
-                    checkOverrideReturnType(method, inherited);
+                    checkOverrideModifiers(method, inherited, callableSubstitutions(symbol, inherited, new ArrayList<>(), new java.util.LinkedHashSet<>()));
+                    checkOverrideReturnType(method, inherited, callableSubstitutions(symbol, inherited, new ArrayList<>(), new java.util.LinkedHashSet<>()));
                 }
             }
         }
@@ -440,21 +441,21 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
                 for (OperatorSymbol inherited : inheritedByOperator) {
                     if (!checkedInherited.add(inherited) || !isOverridable(inherited))
                         continue;
-                    if (!matchesOverrideSignature(operator, inherited)) {
+                    if (!matchesOverrideSignature(operator, inherited, callableSubstitutions(symbol, inherited, new ArrayList<>(), new java.util.LinkedHashSet<>()))) {
                         error(operator.node, INVALID_OVERRIDE_SIGNATURE.format(operator.getName()));
                         continue;
                     }
-                    checkOverrideModifiers(operator, inherited);
-                    checkOverrideReturnType(operator, inherited);
+                    checkOverrideModifiers(operator, inherited, callableSubstitutions(symbol, inherited, new ArrayList<>(), new java.util.LinkedHashSet<>()));
+                    checkOverrideReturnType(operator, inherited, callableSubstitutions(symbol, inherited, new ArrayList<>(), new java.util.LinkedHashSet<>()));
                 }
             }
         }
     }
 
     private boolean matchesOverrideSignature(
-            CallableSymbol overriding, CallableSymbol inherited) {
+            CallableSymbol overriding, CallableSymbol inherited, List<Symbol> substitutions) {
         List<Symbol> overridingTypes = parameterTypes(overriding);
-        List<Symbol> inheritedTypes = parameterTypes(inherited);
+        List<Symbol> inheritedTypes = substitutedParameterTypes(inherited, substitutions);
         if (overridingTypes == null || inheritedTypes == null
                 || overridingTypes.size() != inheritedTypes.size())
             return false;
@@ -482,30 +483,34 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
     }
 
     private void checkOverrideModifiers(
-            CallableSymbol overriding, CallableSymbol inherited) {
+            CallableSymbol overriding, CallableSymbol inherited, List<Symbol> substitutions) {
         if (table.isPublic(inherited) && !table.isPublic(overriding)) {
             error(overriding.node, INVALID_OVERRIDE_VISIBILITY.format(
                     overriding.getName()));
         }
 
         // Compare effective return nullability, combining callable and return-type modifiers.
-        if (!isNullableReturn(inherited) && isNullableReturn(overriding)) {
+        if (!isNullableReturn(inherited, substitutions) && isNullableReturn(overriding, null)) {
             error(overriding.node, INVALID_OVERRIDE_NULLABILITY.format(
                     overriding.getName()));
         }
     }
 
-    private boolean isNullableReturn(CallableSymbol callable) {
+    private boolean isNullableReturn(CallableSymbol callable, List<Symbol> substitutions) {
         Symbol returnType = callable.getType();
         if (returnType == null)
             return table.isNullable(callable);
+        if (substitutions != null)
+            returnType = substituteType(returnType, substitutions);
         return table.isNullable(callable) && table.isNullable(returnType);
     }
 
     private void checkOverrideReturnType(
-            CallableSymbol overriding, CallableSymbol inherited) {
+            CallableSymbol overriding, CallableSymbol inherited, List<Symbol> substitutions) {
         Symbol returnType = overriding.getType();
         Symbol inheritedReturnType = inherited.getType();
+        if (substitutions != null)
+            inheritedReturnType = substituteType(inheritedReturnType, substitutions);
         if (returnType == null || inheritedReturnType == null)
             return;
 
@@ -611,6 +616,60 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
             types.add(type);
         }
         return types;
+    }
+
+    private List<Symbol> substitutedParameterTypes(
+            CallableSymbol callable, List<Symbol> substitutions) {
+        List<Symbol> types = parameterTypes(callable);
+        if (types == null || substitutions == null || substitutions.isEmpty())
+            return types;
+        List<Symbol> resolved = new ArrayList<>(types.size());
+        for (Symbol type : types)
+            resolved.add(substituteType(type, substitutions));
+        return resolved;
+    }
+
+    private List<Symbol> callableSubstitutions(
+            ClassSymbol current, CallableSymbol target, List<Symbol> substitutions,
+            Set<ClassSymbol> visiting) {
+        if (current.getDeclaredMethods().contains(target)
+                || current.getDeclaredOperators().contains(target))
+            return substitutions;
+        if (!visiting.add(current))
+            return null;
+        try {
+            for (SuperSymbol superSymbol : current.getSupers()) {
+                Symbol superType = superSymbol.getType();
+                if (superType == null)
+                    continue;
+                ClassSymbol parent;
+                List<Symbol> arguments;
+                if (superType.isParameterized()) {
+                    ParameterizedSymbol parameterized = superType.asParameterized();
+                    parent = parameterized.getBase();
+                    arguments = parameterized.getTypeArguments();
+                } else if (superType.isClass()) {
+                    parent = superType.asClass();
+                    arguments = new ArrayList<>();
+                } else {
+                    continue;
+                }
+                List<Symbol> next = new ArrayList<>(substitutions);
+                List<TypeParameterSymbol> parameters = parent.getTypeParameters();
+                if (parameters.size() == arguments.size()) {
+                    for (int i = 0; i < parameters.size(); i++) {
+                        Symbol argument = substituteType(arguments.get(i), substitutions);
+                        table.putSubstitution(next, parameters.get(i), argument);
+                    }
+                }
+                List<Symbol> found = callableSubstitutions(parent, target, next, visiting);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        } finally {
+            visiting.remove(current);
+        }
     }
 
     private SymbolResult expr(Expr e) {
@@ -1167,6 +1226,8 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         if (expr == null || expr.inner == null)
             return null;
         SymbolResult innerResult = expr(expr.inner);
+        if (innerResult == null)
+            return null;
         expr.symbol = expressionSymbol(innerResult);
         return SymbolResult.of(innerResult);
     }
@@ -1834,14 +1895,6 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
 
         Symbol resultType = operatorResult.getType();
         expr.symbol = resultType;
-        if (expr.operator != null
-                && "=".equals(expr.operator.lexeme)
-                && rightResult != null
-                && leftResult.getRaw() instanceof FieldSymbol target
-                && table.isNonnull(target)
-                && rightResult.isNullable()) {
-            error(expr.operands.get(1), NULLABLE_VALUE_FOR_NONNULL.format(target.getName()));
-        }
         return SymbolResult.of(
                 operatorResult.getRaw(),
                 resultType,
@@ -1904,5 +1957,21 @@ public class Analyzer implements ExprVisitor<SymbolResult>, StmtVisitor<Void>, D
         if (symbol == null)
             return "<unknown>";
         return symbol.getName();
+    }
+    private void checkFieldShadowing(ClassSymbol symbol) {
+        List<ClassSymbol> hierarchy = classHierarchy(symbol);
+        if (hierarchy.size() < 2)
+            return;
+        for (FieldSymbol field : symbol.getDeclaredFields()) {
+            for (ClassSymbol ancestor : hierarchy.subList(1, hierarchy.size())) {
+                boolean inherited = ancestor.getDeclaredFields().stream()
+                        .anyMatch(candidate -> candidate.getName().equals(field.getName()));
+                if (inherited) {
+                    error(field.node, FIELD_SHADOWING.format(
+                            field.getName(), symbol.getName(), ancestor.getName()));
+                    break;
+                }
+            }
+        }
     }
 }

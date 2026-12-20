@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.function.Supplier;
 import com.lang.ast.Operator;
 import com.lang.ast.OperatorExpr;
+import com.lang.interpreter.value.ReferenceValue;
 
 /** Runtime dispatch table for operators. */
 public final class OperatorRegistry {
@@ -96,12 +97,12 @@ public final class OperatorRegistry {
                 (vm, expr, args) -> negate(args.get(0).get()));
         addDefault(Type.of(Number.class), Operator.PREFIX, "~",
                 (vm, expr, args) -> ~number(args.get(0).get()).longValue());
-        addDefault(Type.named("RuntimeRef"), Operator.INFIX, "=", (vm, expr, args) -> {
+        addDefault(Type.named("ReferenceValue"), Operator.INFIX, "=", (vm, expr, args) -> {
             Object value = args.get(1).get();
             Object reference = args.get(0).get();
-            if (!(reference instanceof Interpreter.RuntimeRef ref))
+            if (!(reference instanceof ReferenceValue ref))
                 throw new RuntimeException("Left operand of '=' is not a Ref");
-            ref.set(value);
+            if (value instanceof ReferenceValue source) ref.refCopy(source); else ref.set(value);
             return value;
         });
     }

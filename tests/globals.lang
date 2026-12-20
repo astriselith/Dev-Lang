@@ -9,7 +9,7 @@ method choose(value: Int): Int {
     return value;
 };
 
-method choose(value: String): String {
+method chooseString(value: String): String {
     return value;
 };
 

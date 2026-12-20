@@ -40,6 +40,7 @@ public enum AnalyzingErrorCode {
 
     DUPLICATED_METHOD("Method '%s' is already declared in scope '%s'"),
     DUPLICATED_FIELD("Field '%s' is duplicated in scope '%s'"),
+    FIELD_SHADOWING("Field %s in class %s shadows inherited field from %s"),
     DUPLICATED_OPERATOR("Operator '%s' is already declared in this fixity in scope '%s'"),
     INVALID_OPERATOR_ARITY("Operator '%s' declared in '%s' scope expects %d explicit operand(s), found %d"),
     INVALID_OVERRIDE("Return type '%s' of callable '%s' is incompatible with inherited return type '%s'"),

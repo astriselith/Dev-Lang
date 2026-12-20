@@ -77,19 +77,19 @@ class FirstShadowSource() {
 };
 
 class SecondShadowSource() {
-    field shadowedValue: String -> "parent";
+    field secondShadowedValue: String -> "parent";
     method choose(value: Int): Any;
 };
 
 class ShadowsSuperMembers() : FirstShadowSource() & SecondShadowSource() {
-    field shadowedValue: String -> "child";
+    field childShadowedValue: String -> "child";
 
     method choose(value: Int): String {
         return "child";
     };
 
     method accessThisField(): String {
-        return this.shadowedValue;
+        return this.childShadowedValue;
     };
 
     method accessThisMethod(): String {
@@ -97,7 +97,7 @@ class ShadowsSuperMembers() : FirstShadowSource() & SecondShadowSource() {
     };
 
     method accessUnqualifiedField(): String {
-        return shadowedValue;
+        return childShadowedValue;
     };
 
     method accessUnqualifiedMethod(): String {
@@ -105,7 +105,7 @@ class ShadowsSuperMembers() : FirstShadowSource() & SecondShadowSource() {
     };
 
     method accessByClassName(): String {
-        return ShadowsSuperMembers.shadowedValue;
+        return ShadowsSuperMembers.childShadowedValue;
     };
 
     method accessInheritedMemberByClassName(): Int {
@@ -145,7 +145,7 @@ class RootShadowSource() {
 };
 
 class MiddleShadowSource() : RootShadowSource() {
-    field depthValue: String -> "middle";
+    field middleDepthValue: String -> "middle";
 
     method depthMethod(): Int {
         return 2;
@@ -153,7 +153,7 @@ class MiddleShadowSource() : RootShadowSource() {
 };
 
 class DeepShadowSource() : MiddleShadowSource() {
-    field depthValue: Bool -> true;
+    field deepDepthValue: Bool -> true;
 
     method depthMethod(): Int {
         return 3;
@@ -164,11 +164,11 @@ class DeepShadowSource() : MiddleShadowSource() {
     };
 
     method accessMiddleField(): String {
-        return MiddleShadowSource.depthValue;
+        return MiddleShadowSource.middleDepthValue;
     };
 
     method accessOwnField(): Bool {
-        return DeepShadowSource.depthValue;
+        return DeepShadowSource.deepDepthValue;
     };
 
     method accessRootMethod(): Int {

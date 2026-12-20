@@ -1,0 +1,9 @@
+method hostAdd(left: Int, right: Int): Int;
+class NativeProbe() {
+ method hostValue(): Int;
+ method read(): Int { return hostValue(); };
+};
+method stubAbiSmoke(): Int {
+ let probe -> NativeProbe();
+ return hostAdd(probe.read(), 1);
+};

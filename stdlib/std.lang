@@ -1,16 +1,7 @@
-class Any() {
-    operator infix =::<T>(value: T): T;
-};
+operator infix =::<T>(a: T, b: T): T;
 
+class Any();
 class Void();
-
-nonnull class OutputStream() {
-    nonnull operator infix <<(value: Stringfiable): OutputStream;
-    operator postfix >(): Void;
-};
-
-field output: OutputStream;
-
 nonnull class Bool() : Stringfiable() {
     operator prefix !(): Bool;
     operator infix &&(right: Bool): Bool;
@@ -63,7 +54,7 @@ nonnull class Float() : Stringfiable() {
     nonnull method stringfy(): String;
 };
 
-class String() : Stringfiable() {
+nonnull class String() : Stringfiable() {
     nonnull operator infix +(right: Stringfiable): String;
     operator infix ==(right: String): Bool;
     operator infix !=(right: String): Bool;
